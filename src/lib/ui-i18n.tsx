@@ -1527,6 +1527,16 @@ export function translateServerKo(input: string): string {
 /** Best-effort English gloss of a short Korean phrase (task titles, notes). */
 export function enKoreanPhrase(ko: string): string {
   if (!ko) return ko;
+  // Task-title shape: "새우 볶음밥 10인분 만들기" → "Make shrimp fried rice — 10 servings"
+  {
+    const m = ko.trim().match(/^(.+?)\s+((?:\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(?:인분|박스|솥|개|봉지))\s+(.+)$/);
+    if (m) {
+      const act = EN_ACTION_KO[m[3].trim()] ?? m[3].trim();
+      const numWord: Record<string, number> = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 };
+      const qtyRaw = /^\d/.test(m[2]) ? m[2] : m[2].replace(/^(\S+)\s+/, (_s, w: string) => `${numWord[w] ?? w} `);
+      return `${cap(act)} ${enItemName(m[1])} — ${enAmount(qtyRaw)}`;
+    }
+  }
   let out = ko;
   const itemKeys = Object.keys(EN_ITEM).sort((a, b) => b.length - a.length);
   for (const k of itemKeys) if (out.includes(k)) out = out.split(k).join(EN_ITEM[k]);

@@ -1,5 +1,5 @@
 {
-  "base": "http://127.0.0.1:59377",
+  "base": "http://127.0.0.1:56517",
   "ui_lang": "en",
   "screenshots": [
     "en-01-home-desktop-1440.png",
@@ -78,17 +78,17 @@
     {
       "name": "한국어 toggle switches the UI to Korean",
       "ok": true,
-      "detail": "http://127.0.0.1:59377/?ui=ko"
+      "detail": "http://127.0.0.1:56517/?ui=ko"
     },
     {
       "name": "?ui=ko is reflected in the URL",
       "ok": true,
-      "detail": "http://127.0.0.1:59377/?ui=ko"
+      "detail": "http://127.0.0.1:56517/?ui=ko"
     },
     {
       "name": "EN toggle switches the UI back to English",
       "ok": true,
-      "detail": "http://127.0.0.1:59377/?ui=en"
+      "detail": "http://127.0.0.1:56517/?ui=en"
     },
     {
       "name": "S2 shows English unit ambiguity question",
@@ -253,7 +253,7 @@
     {
       "name": "checks record who & when (worker_id + at)",
       "ok": true,
-      "detail": "{\"task-1\": {\"worker_id\": \"vi-c17304fa\", \"at\": \"2026-12-18T13:46:15.063Z\"}, \"task-2\": {\"worker_id\": \"vi-c17304fa\", \"at\": \"2026-12-18T13:46:15.344Z\"}, \"task-3\": {\"worker_id\": \"vi-c17304fa\", \"at\": \"2026-"
+      "detail": "{\"task-1\": {\"worker_id\": \"vi-c9e7cf28\", \"at\": \"2026-12-18T13:49:41.118Z\"}, \"task-2\": {\"worker_id\": \"vi-c9e7cf28\", \"at\": \"2026-12-18T13:49:41.403Z\"}, \"task-3\": {\"worker_id\": \"vi-c9e7cf28\", \"at\": \"2026-"
     },
     {
       "name": "vi listen shows device-voice / honest fallback notice (EN)",
@@ -308,7 +308,7 @@
     {
       "name": "?ui=ko query param renders the Korean UI",
       "ok": true,
-      "detail": "http://127.0.0.1:59377/?ui=ko"
+      "detail": "http://127.0.0.1:56517/?ui=ko"
     },
     {
       "name": "home mobile KO has no horizontal overflow",
@@ -323,7 +323,7 @@
     {
       "name": "EN toggle returns to English and persists",
       "ok": true,
-      "detail": "http://127.0.0.1:59377/?ui=en"
+      "detail": "http://127.0.0.1:56517/?ui=en"
     }
   ],
   "timer": {
