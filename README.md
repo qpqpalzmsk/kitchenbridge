@@ -1,6 +1,6 @@
 # KitchenBridge
 
-![Next.js 15](https://img.shields.io/badge/Next.js-15-000?logo=nextdotjs&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white) ![AWS Amplify Gen 3](https://img.shields.io/badge/AWS%20Amplify-Gen%203-FF9900?logo=awsamplify&logoColor=white) ![Amazon Bedrock](https://img.shields.io/badge/Amazon-Bedrock-232F3E?logo=amazonaws&logoColor=white) ![tests 19/19](https://img.shields.io/badge/tests-19%2F19%20passing-1b6b45) ![E2E 57/57](https://img.shields.io/badge/Playwright%20E2E-58%2F58%20passing-1b6b45) ![License MIT](https://img.shields.io/badge/license-MIT-1b6b45)
+![Next.js 15](https://img.shields.io/badge/Next.js-15-000?logo=nextdotjs&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white) ![AWS Amplify Gen 3](https://img.shields.io/badge/AWS%20Amplify-Gen%203-FF9900?logo=awsamplify&logoColor=white) ![Amazon Bedrock](https://img.shields.io/badge/Amazon-Bedrock-232F3E?logo=amazonaws&logoColor=white) ![tests 19/19](https://img.shields.io/badge/tests-19%2F19%20passing-1b6b45) ![E2E 58/58](https://img.shields.io/badge/Playwright%20E2E-58%2F58%20passing-1b6b45) ![License MIT](https://img.shields.io/badge/license-MIT-1b6b45)
 
 **번역은 전달한다. KitchenBridge는 이해됐는지 확인한다.**
 **Don't just translate. Verify the handoff.**
