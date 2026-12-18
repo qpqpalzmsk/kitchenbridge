@@ -8,6 +8,36 @@
 
 create schema if not exists private;
 
+
+-- ---------------------------------------------------------------------------
+-- stores
+-- ---------------------------------------------------------------------------
+create table public.stores (
+  id                  uuid primary key default gen_random_uuid(),
+  name                text not null,
+  default_worker_lang text not null default 'vi' check (default_worker_lang in ('vi', 'zh')),
+  created_by          text not null default auth.uid(),
+  created_at          timestamptz not null default now()
+);
+
+create index stores_created_by_idx on public.stores (created_by);
+
+-- ---------------------------------------------------------------------------
+-- members  (role: manager | worker; worker display names only — no real names)
+-- ---------------------------------------------------------------------------
+create table public.members (
+  id           uuid primary key default gen_random_uuid(),
+  store_id     uuid not null references public.stores (id) on delete cascade,
+  user_id      text not null default auth.uid(),
+  display_name text not null,
+  role         text not null check (role in ('manager', 'worker')),
+  lang         text not null default 'vi' check (lang in ('ko', 'vi', 'zh')),
+  created_at   timestamptz not null default now()
+);
+
+create index members_store_idx on public.members (store_id);
+create index members_user_idx on public.members (user_id);
+
 -- ---------------------------------------------------------------------------
 -- Helpers: is the caller a member / manager of this store?
 -- SECURITY DEFINER is required so policies on `members` itself can call them
@@ -48,19 +78,6 @@ grant usage on schema private to authenticated;
 grant execute on function private.is_store_member(uuid) to authenticated;
 grant execute on function private.is_store_manager(uuid) to authenticated;
 
--- ---------------------------------------------------------------------------
--- stores
--- ---------------------------------------------------------------------------
-create table public.stores (
-  id                  uuid primary key default gen_random_uuid(),
-  name                text not null,
-  default_worker_lang text not null default 'vi' check (default_worker_lang in ('vi', 'zh')),
-  created_by          text not null default auth.uid(),
-  created_at          timestamptz not null default now()
-);
-
-create index stores_created_by_idx on public.stores (created_by);
-
 alter table public.stores enable row level security;
 
 -- The creator must be able to read the store row they just inserted (INSERT ... RETURNING
@@ -80,22 +97,6 @@ create policy "stores_update_manager" on public.stores for update
 
 grant select, insert on public.stores to authenticated;
 grant update (name, default_worker_lang) on public.stores to authenticated;
-
--- ---------------------------------------------------------------------------
--- members  (role: manager | worker; worker display names only — no real names)
--- ---------------------------------------------------------------------------
-create table public.members (
-  id           uuid primary key default gen_random_uuid(),
-  store_id     uuid not null references public.stores (id) on delete cascade,
-  user_id      text not null default auth.uid(),
-  display_name text not null,
-  role         text not null check (role in ('manager', 'worker')),
-  lang         text not null default 'vi' check (lang in ('ko', 'vi', 'zh')),
-  created_at   timestamptz not null default now()
-);
-
-create index members_store_idx on public.members (store_id);
-create index members_user_idx on public.members (user_id);
 
 alter table public.members enable row level security;
 

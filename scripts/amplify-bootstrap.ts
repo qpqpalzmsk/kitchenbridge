@@ -14,6 +14,7 @@
  *   3) Prints a SELECT-only health summary (no secrets).
  */
 import {
+  amplifyAuthMode,
   amplifyEnsureStore,
   amplifyHealthPing,
   amplifySeedDemo,
@@ -28,13 +29,24 @@ async function main() {
     );
     process.exit(1);
   }
-  if (!process.env.KB_ACCESS_TOKEN) {
-    console.error("KB_ACCESS_TOKEN (signed-in manager JWT) is required — RLS only grants the authenticated role.");
+  const token = process.env.KB_ACCESS_TOKEN?.trim();
+  const hasAwsCreds = Boolean(
+    process.env.AWS_ACCESS_KEY_ID ||
+      process.env.AWS_PROFILE ||
+      process.env.AWS_SHARED_CREDENTIALS_FILE ||
+      process.env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI ||
+      process.env.AWS_CONTAINER_CREDENTIALS_FULL_URI ||
+      process.env.AWS_WEB_IDENTITY_TOKEN_FILE,
+  );
+  if (!token && !hasAwsCreds) {
+    console.error(
+      "No Data API credentials: set KB_ACCESS_TOKEN (a fresh signed-in member JWT — it lasts 15 minutes) or provide AWS credentials so the request is SigV4-signed as service_role.",
+    );
     process.exit(1);
   }
   const seed = process.argv.includes("--seed") || process.argv.includes("--reset");
 
-  const sub = jwtSubject(process.env.KB_ACCESS_TOKEN);
+  const sub = token ? jwtSubject(token) : null;
   const store = await amplifyEnsureStore();
   let seededTasks = 0;
   let resetCount = 0;
@@ -48,6 +60,7 @@ async function main() {
     JSON.stringify(
       {
         ok: ping.ok,
+        auth_mode: amplifyAuthMode(),
         jwt_sub: sub ? `${sub.slice(0, 8)}…` : null,
         store: { id: store.id, name: store.name },
         seeded: seed ? { tasks: seededTasks, reset_count: resetCount } : null,

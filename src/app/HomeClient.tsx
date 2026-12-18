@@ -27,7 +27,7 @@ const INVARIANTS = [
 ];
 
 const ARCH = [
-  { t: "Next.js 15 · Amplify Gen 3 호스팅", d: "App Router(React 19) + Tailwind. aws-amplify 스킬로 생성·배포 예정." },
+  { t: "Next.js 15 · Amplify Gen 3 호스팅", d: "App Router(React 19) + Tailwind. AWS Amplify Gen 3(ap-southeast-2)에 실제 배포 — kitchenbridge.amplify.app." },
   { t: "PostgreSQL 17 + Auth + Data API(RLS)", d: "stores · members · tasks · task_translations · task_readback_keys · confirmations · task_checks · questions · unit_dicts · audits" },
   { t: "Amazon Bedrock", d: "구조화·번역 보조. 모든 출력은 zod + 원문 가드 + 역번역 검증을 통과해야 UI에 표시." },
   { t: "Amazon Transcribe · Polly", d: "한국어 음성(선택). Polly 듣기는 중국어(cmn-CN)만 — 베트남어는 텍스트·아이콘·기기 음성 전용." },
@@ -266,8 +266,9 @@ export default function HomePage() {
           ))}
         </div>
         <p className="mt-3 text-xs text-muted">
-          지금 보고 있는 화면은 AWS 계정 연결 전에도 모든 흐름이 동작하도록 결정적 규칙 엔진 + 로컬 파일 저장소로 실행됩니다. AWS
-          계정을 연결하면 같은 API 라우트가 Amazon Bedrock·Polly·Amplify Data API(RLS)로 전환됩니다.
+          지금 보고 있는 화면은 AWS Amplify Gen 3(ap-southeast-2)에 배포된 라이브 앱입니다. 데이터는 Amplify Data API(PostgreSQL 17
+          + RLS)에 서버 측 SigV4로 저장되고, AI는 Amazon Bedrock 연동(호출 실패 시 결정적 규칙 엔진으로 폴백)으로 동작합니다. Polly
+          중국어 듣기는 환경 권한 범위 밖이면 브라우저 음성으로 대체됩니다.
         </p>
       </section>
     </AppShell>

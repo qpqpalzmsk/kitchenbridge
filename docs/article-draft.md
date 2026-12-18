@@ -69,12 +69,16 @@ separates "another translator" from a closed loop.
 - **Review twice.** A second, stricter review (CTO on code/RLS, CMO on story) caught real holes: the read-back
   answer key was exposed by the state API, one worker's pass marked the whole card understood, and the Amplify
   bootstrap never created the manager membership row. Build in a review round *before* deployment, not after.
-- **Connect the AWS account earlier.** As of writing, the Amplify preview URL is not live yet; the migration,
-  `bootstrap_store()` and `auth.uid()` behaviour still need one real deploy to be verified. A live URL is worth
-  more than any extra feature — I would wire it on day one.
-- **Say what is not done.** The hosted demo runs with a single demo manager token; per-user Amplify Auth
-  sign-in, a DB-side grading RPC, and field tests with real owners/workers are roadmap items. Copy numbers as
-  they are: "0.8 s" is a **local E2E UI response time**, not LLM latency.
+- **Connect the AWS account earlier.** We deployed late; the migrations, `bootstrap_store()` and `auth.uid()` behaviour
+  only got verified on a real AWS deploy (ap-southeast-2, Amplify Gen 3). A live URL is worth more than any
+  extra feature — I would wire it on day one.
+- **Say what is not done.** The hosted demo's server signs its Data API calls with AWS SigV4 (`service_role`,
+  server-side only — a member JWT lasts 15 minutes, so it is not durable for a demo); per-user Amplify Auth
+  sign-in, a DB-side grading RPC, and field tests with real owners/workers are roadmap items. On the live
+  account, Bedrock on-demand quota in ap-southeast-2 is still 0 (new account under verification), so the
+  deterministic fail-closed engine carries the live demo; Polly Chinese listening is outside the scoped
+  session policy and falls back to the device voice. Copy numbers as they are: "0.8 s" is a **local E2E UI
+  response time**, not LLM latency.
 - **Don't separate "understanding" from "checking".** Our first design had one shared checklist per card; a
   kitchen checks each task once, but every person must confirm their own understanding.
 
@@ -103,7 +107,7 @@ Bedrock calls.
 
 ## (g) Links
 
-- **Live app (Amplify Gen 3):** `<fill in after aws amplifygen3 deploy — preview/production URL>`
+- **Live app (Amplify Gen 3):** https://kitchenbridge.amplify.app (preview: https://preview-7uxr--kitchenbridge.amplify.app)
 - **Code repository (MIT):** https://github.com/qpqpalzmsk/kitchenbridge
 - **Demo video (<3 min):** `<fill in after upload — YouTube/Vimeo link; description first line #AWSAmplifyCompetition>`
 - **15-second local demo:** `npm install && npm run dev` → open `/demo` → "⚡ 15초 아하 데모 시작"

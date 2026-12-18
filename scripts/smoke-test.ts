@@ -595,14 +595,14 @@ async function main() {
       const state = { version: 2, store: { id: "store-1", name: "Demo", demo: true }, unit_dict: [], tasks: [rec], initialized_at: new Date().toISOString(), reset_count: 0 };
       await amplifySaveState(state as Parameters<typeof amplifySaveState>[0]);
 
-      const taskPost = calls.find((c) => c.method === "POST" && c.path === "tasks");
+      const taskPost = calls.find((c) => c.method === "POST" && c.path.startsWith("tasks?") && c.path.includes("on_conflict=id"));
       assert.ok(taskPost, "tasks POST");
       const tb = taskPost!.body as { structured: Record<string, unknown>; meta: Record<string, unknown> };
       assert.deepEqual(Object.keys(tb.structured), ["instruction"], "structured holds only the instruction");
       assert.equal(tb.meta.seeded, true);
       assert.ok(tb.meta.gate && tb.meta.verification);
 
-      const trPosts = calls.filter((c) => c.method === "POST" && c.path === "task_translations");
+      const trPosts = calls.filter((c) => c.method === "POST" && c.path === "task_translations?on_conflict=task_id%2Clang");
       assert.equal(trPosts.length, 2);
       for (const c of trPosts) {
         const b = c.body as { readback: Record<string, unknown>[] };
@@ -610,19 +610,19 @@ async function main() {
         assert.equal(JSON.stringify(b.readback).includes("\"correct\""), false, "readback in task_translations has no answer key");
         assert.equal(JSON.stringify(b.readback).includes("\"explain\""), false);
       }
-      const keyPosts = calls.filter((c) => c.method === "POST" && c.path === "task_readback_keys");
+      const keyPosts = calls.filter((c) => c.method === "POST" && c.path === "task_readback_keys?on_conflict=task_id%2Clang");
       assert.equal(keyPosts.length, 2);
       const viKey = keyPosts.find((c) => (c.body as { lang: string }).lang === "vi")!.body as { keys: Record<string, { correct: string }> };
       assert.ok(viKey.keys[qs[0].id].correct === qs[0].correct);
 
-      const checkPost = calls.find((c) => c.method === "POST" && c.path === "task_checks");
+      const checkPost = calls.find((c) => c.method === "POST" && c.path.startsWith("task_checks?") && c.path.includes("on_conflict=task_id%2Ctask_item_id"));
       assert.ok(checkPost, "task_checks POST");
       const ck = (checkPost!.body as { worker_id: string; task_item_id: string }[])[0];
       assert.equal(ck.worker_id, "vi-A");
       const confPost = calls.find((c) => c.method === "POST" && c.path === "confirmations");
       assert.ok(confPost, "confirmations POST");
       const confOrder = calls.findIndex((c) => c.path === "confirmations");
-      const checkOrder = calls.findIndex((c) => c.path === "task_checks" && c.method === "POST");
+      const checkOrder = calls.findIndex((c) => c.path.startsWith("task_checks?") && c.method === "POST");
       assert.ok(confOrder < checkOrder, "confirmations are written before task_checks (DB trigger requires the passed confirmation)");
       assert.equal((confPost!.body as { worker_id: string }).worker_id, "vi-A");
     } finally {

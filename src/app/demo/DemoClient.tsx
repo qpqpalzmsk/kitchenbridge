@@ -366,9 +366,12 @@ export default function DemoPage() {
               >
                 ⏱ {detectedSec !== null ? `오답 감지 ${detectedSec}초` : step === "idle" ? "대기" : `경과 ${elapsedSec}초`}
               </span>
-              {detectedSec !== null && (
-                <span className="chip bg-brand-soft text-brand-dark border border-[#a9d6bd]">≤ 15초 목표 달성 ✅</span>
-              )}
+              {detectedSec !== null &&
+                (detectedMs !== null && detectedMs <= 15000 ? (
+                  <span className="chip bg-brand-soft text-brand-dark border border-[#a9d6bd]">≤ 15초 목표 달성 ✅</span>
+                ) : (
+                  <span className="chip bg-white border-line text-ink">15초 초과 — 모델·네트워크 지연 포함</span>
+                ))}
             </div>
           </div>
 

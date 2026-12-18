@@ -11,10 +11,11 @@ asks the manager back before anything is sent, the worker gets a **large-type ch
 Chinese** (with the Korean original shown), and must pass a **teach-back (read-back) check** before the
 manager sees **"이해 확인됨 ✅" (understanding confirmed)**.
 
-> ### ⚡ Try the 15-second aha demo — no login, no AWS account
-> `npm install && npm run dev` → open **`/demo`** → press **"⚡ 15초 아하 데모 시작"**.
+> ### ⚡ Try the 15-second aha demo — live now
+> **Live app (AWS Amplify Gen 3):** https://kitchenbridge.amplify.app → **`/demo`** → press **"⚡ 15초 아하 데모 시작"**.
+> Preview: https://preview-7uxr--kitchenbridge.amplify.app · local: `npm install && npm run dev` → `/demo`.
 > Watch a wrong read-back answer get caught in **0.8 s** on desktop (0.4 s on mobile 390 px) — local E2E UI response time.
-> No AWS credentials needed: the deterministic engine runs the whole loop offline; Bedrock/Polly/Data API adapters are ready for `aws amplifygen3 deploy`.
+> The live deployment runs on Amplify Data API (PostgreSQL 17 + RLS, server-side SigV4) with the deterministic engine (Bedrock integration connected; the account's Bedrock quota is pending verification — every LLM call fails closed to the rules engine).
 
 <p align="center">
   <img src="screenshots/06-demo-step2-vi-checklist-quiz-desktop-1440.png" alt="15-second aha demo — Vietnamese checklist + read-back quiz" width="820" />
@@ -364,7 +365,8 @@ All optional — Demo mode needs none. See [`.env.example`](.env.example).
 | `AMPLIFY_BACKEND_URL` | `amplify-data.ts` | injected by `aws amplifygen3 deploy` |
 | `AMPLIFY_BACKEND_PUBLISHABLE_KEY` | `amplify-data.ts` | injected by deploy; safe for the browser (`apikey` header) |
 | `DATA_BACKEND` | `store.ts` | `file` (default) or `amplify` |
-| `KB_ACCESS_TOKEN` | `amplify-data.ts` | signed-in member JWT for RLS-protected reads/writes — **required** with `DATA_BACKEND=amplify` (clear `amplify_auth_required` error otherwise) |
+| `KB_ACCESS_TOKEN` | `amplify-data.ts` | optional signed-in member JWT (`authenticated` role, RLS applies) — lasts **15 min**, so it is not used on the hosted demo |
+| (no `KB_ACCESS_TOKEN`) | `amplify-data.ts` | **SigV4 `service_role`** signed in server code with the ambient AWS credential chain (the deployed Amplify environment role, or local AWS credentials). Server-only; bypasses RLS. This is the hosted mode (`/api/health` → `auth: "sigv4"`) |
 | `KITCHENBRIDGE_STORE_ID` | `amplify-data.ts` | optional store UUID; otherwise the first store row is used |
 | `KITCHENBRIDGE_DEMO_AUTO` | readback route | set `0` to disable the `/demo` server-side auto-answer helper (default: enabled for seeded demo tasks) |
 | `KITCHENBRIDGE_DATA_FILE` | `store.ts` | override `.data/state.json` path |
@@ -382,54 +384,67 @@ Secrets (`.secrets/`, `.env*`, `amplify.local.json`) are gitignored. The AWS SDK
 ## Deploy to AWS Amplify Gen 3
 
 Written from the **aws-amplify skill (v3)** guidance — see [`docs/agent-toolkit-proof.md`](docs/agent-toolkit-proof.md).
-**Current status:** the AWS account is not connected yet, so these cloud commands have not been executed;
-the repo already contains everything they need.
+
+**Live now (deployed 2026-12-18, region `ap-southeast-2` — the account's organization SCP permits `amplifygen3` only in this Region; `ap-northeast-2` is not an Amplify Gen 3 Region):**
+
+- Production: **https://kitchenbridge.amplify.app** · backend `https://kitchenbridge.backend.amplify.app`
+- Preview: **https://preview-7uxr--kitchenbridge.amplify.app** · backend `https://source-upload-05c5db--kitchenbridge.backend.amplify.app`
+- AWS account `676098389252` · app `kitchenbridge` · Bedrock integration `kb_bedrock` (`apac.amazon.nova-lite-v1:0` → `BEDROCK_REGION=ap-southeast-2`, `BEDROCK_MODEL_ID=apac.amazon.nova-lite-v1:0`)
+- Env vars (both envs): `DATA_BACKEND=amplify`, `POLLY_REGION=ap-southeast-2`, `POLLY_ZH_VOICE=Zhiyu`, `TRANSCRIBE_REGION=ap-southeast-2`
+- `GET /api/health` on production: `200` · `dataBackend: "amplify-data-api"` · `auth: "sigv4"` · `initialized: true` · `tasks: 4` · `ai.engine: "bedrock"` · `polly.configured: true`
+
+Commands that were run (in order):
 
 ```bash
-# 0) Prerequisites: AWS CLI v2 (2.43+ has amplifygen3), Node 24, AWS credentials
-aws amplifygen3 app list            # verifies credentials (currently: "AWS credentials not found")
+# 0) Credentials: IAM user kitchenbridge-cli (AdministratorAccess); its access key was captured straight into the vault
+aws sts get-caller-identity --region ap-southeast-2      # arn:aws:iam::676098389252:user/kitchenbridge-cli
+aws amplifygen3 app list --region ap-southeast-2
 
-# 1) Create the app from amplify.jsonc (Next.js adapter, backend auth) — or let the first deploy create it
-aws amplifygen3 create --name kitchenbridge
+# 1) Create the app from amplify.jsonc (us-east-1 / us-west-2 are explicitly denied by the org SCP)
+aws amplifygen3 create --name kitchenbridge --region ap-southeast-2
 
-# 2) Connect Amazon Bedrock (first-party integration → injects BEDROCK_REGION / BEDROCK_MODEL_ID)
-aws amplifygen3 integration connect bedrock --name kb_bedrock --app kitchenbridge --env preview --env production
-#    if the integration is not pinned to a model, set the model id yourself:
-aws amplifygen3 var set AI_MODEL_ID us.amazon.nova-lite-v1:0 -e preview -e production
+# 2) Connect Amazon Bedrock, pinned to the APAC inference profile (injects BEDROCK_REGION / BEDROCK_MODEL_ID)
+aws amplifygen3 integration connect bedrock --name kb_bedrock --app kitchenbridge --env preview --env production \
+  --arn arn:aws:bedrock:ap-southeast-2:676098389252:inference-profile/apac.amazon.nova-lite-v1:0 --region ap-southeast-2
 
-# 3) Preview deploy (runs the adapter build, applies migrations/, prints the Visit URL)
-aws amplifygen3 deploy
-#    → check https://<preview-url>/api/health   (200, ai.engine = "bedrock", dataBackend = …)
+# 3) Runtime variables
+aws amplifygen3 var set POLLY_REGION ap-southeast-2 -e preview -e production --region ap-southeast-2
+aws amplifygen3 var set POLLY_ZH_VOICE Zhiyu -e preview -e production --region ap-southeast-2
+aws amplifygen3 var set TRANSCRIBE_REGION ap-southeast-2 -e preview -e production --region ap-southeast-2
+aws amplifygen3 var set DATA_BACKEND amplify -e preview -e production --region ap-southeast-2
 
-# 4) Switch persistence to the Amplify Data API and bootstrap (store + manager member + demo seed)
-aws amplifygen3 var set DATA_BACKEND amplify -e preview -e production
-#    Sign in once with Amplify Auth and copy the member JWT into KB_ACCESS_TOKEN (RLS is authenticated-only).
-#    Then run the explicit bootstrap (never triggered by a GET):
-DATA_BACKEND=amplify KB_ACCESS_TOKEN=<jwt> npm run bootstrap:amplify -- --seed
-#    or, once deployed, POST https://<preview-url>/api/demo/reset
+# 4) Deploy (runs `npm ci` + `npx @aws-amplifygen3/adapter-nextjs` and applies migrations/*.sql)
+aws amplifygen3 deploy --region ap-southeast-2               # preview → https://preview-7uxr--kitchenbridge.amplify.app
+aws amplifygen3 deploy -e production --region ap-southeast-2 # production → https://kitchenbridge.amplify.app
 
-# 5) Production deploy — only with the user's go-ahead
-aws amplifygen3 deploy -e production
+# 5) Bootstrap each environment's database (bootstrap_store() RPC → store + manager member → demo seed)
+#    Works with AWS credentials (SigV4 service_role) or a fresh KB_ACCESS_TOKEN (member JWT, 15 min):
+DATA_BACKEND=amplify AMPLIFY_BACKEND_URL=https://kitchenbridge.backend.amplify.app \
+  AMPLIFY_BACKEND_PUBLISHABLE_KEY=<deployment env var> AWS_REGION=ap-southeast-2 \
+  npm run bootstrap:amplify -- --seed
 ```
 
-Notes:
+Notes (verified on the live deployment, 2026-12-18):
 
+- **Data API auth is server-side SigV4 (`service_role`).** A member JWT from `GET /auth/token` lasts **15 minutes**, so a static `KB_ACCESS_TOKEN` cannot keep a hosted demo alive. `src/lib/amplify-data.ts` signs Data API calls with SigV4 (service `amplifygen3`, credentials from the default AWS chain — the Amplify environment role in production) when `KB_ACCESS_TOKEN` is not set, and sends a Bearer JWT when it is. Signing happens only in server code; RLS policies remain in place for `authenticated` users.
+- **PostgREST upsert conflict target goes in the URL** (`?on_conflict=task_id,lang`), not in `Prefer` — a non-PK conflict target in `Prefer` is ignored and returns `409` (found on the first live `/demo` run and fixed).
+- **Migration ordering:** `private.is_store_member` / `is_store_manager` are created after `public.members` so Postgres can validate their SQL bodies (the first deploy failed with `MIGRATION_FAILED · relation "public.members" does not exist`).
+- **Bedrock (live):** integration connected and the scoped session policy allows `bedrock:InvokeModel` on the Nova Lite inference profile, but the account's Bedrock on-demand quota in `ap-southeast-2` is **0** for every model (`ThrottlingException: Too many tokens per day`; `us-east-1` answers `AccessDeniedException: Your account is currently being verified`). The AI layer is fail-closed — calls fall back to the deterministic engine and every feature works.
+- **Polly (live):** a direct `polly:SynthesizeSpeech` call with account credentials succeeds (Zhiyu, neural, cmn-CN), but the default `scoped` role-permissions mode does not include `polly:SynthesizeSpeech` in the deployment's session policy, so `/api/speech/polly` answers `polly_failed` and the worker UI falls back to browser Web Speech. Enabling it needs `full` role-permissions mode or a custom role (account-level decision).
 - `amplify.jsonc` sets `deploy.build` to `npx @aws-amplifygen3/adapter-nextjs` (Next.js 15.5.15+ adapter) with
   `output_directory: .amplify`, `deploy.install: npm ci`; `backend.auth` enables email/password sign-in
   (`appName: KitchenBridge`).
-- `migrations/20261218114000_init_kitchenbridge.sql` and `migrations/20261218233000_status_hardening.sql` are applied by `deploy`.
+- `migrations/20261218114000_init_kitchenbridge.sql` and `migrations/20261218233000_status_hardening.sql` were applied by `deploy` on both environments
+  (deployments `0kwd44gx5m`+ preview, `r0mjg1emel`+ production → `SUCCEEDED`).
   They create all tables with grants, RLS, policies, the `bootstrap_store()` RPC and the `task_checks_confirmation_guard` trigger (see below).
 - **Bootstrap order (Amplify):** `bootstrap_store(name)` (RPC, one transaction) → store + caller's `manager` member row;
   then the seed (`buildSeedState()` → `amplifySaveState()`) writes tasks, translations, `task_readback_keys`, confirmations and task_checks.
   The adapter falls back to REST store → member if the RPC is not deployed yet. `GET /api/state` and `GET /api/health` are read-only.
-- `DATA_BACKEND=amplify` without `KB_ACCESS_TOKEN`: the API answers 400/503 with a clear message (`amplify_auth_required`);
-  `/api/health` then reports `ok:false` plus a hint.
 - Amplify SSR runs in a serverless environment where the plain
-  file store is not durable, so a hosted preview must set `DATA_BACKEND=amplify` rather than relying on `.data/state.json`.
+  file store is not durable, so a hosted environment sets `DATA_BACKEND=amplify` rather than relying on `.data/state.json`.
 - **Basic-plan backend pause:** Amplify Basic backends pause after **7 idle days**, 100 BCU-hours/month, or 1 GiB DB.
-  `/api/health` performs a real Data API SELECT (`stores`, `members`, `tasks`) — it needs `KB_ACCESS_TOKEN` because
-  RLS allows only members; schedule a daily GET on the production health URL during judging
-  (2027-01-16 → 02-12) to keep it awake. Check monthly BCU usage with
+  `/api/health` performs a real Data API SELECT (`stores`, `members`, `tasks`) via SigV4 and keeps the backend awake; schedule a daily GET on the production health URL during judging
+  (2027-01-16 → 02-12). Check monthly BCU usage with
   `aws amplifygen3 app get --app kitchenbridge`.
 
 ---
@@ -638,8 +653,7 @@ Full minutes: **[`docs/deep-review-meeting-2026-12-18.md`](docs/deep-review-meet
 | "I haven't seen that before" differentiators (CTO #1, CMO top pick A) | **AI Grounding Diff** in the guard demo: source words highlighted green, invented fields struck in red, `N개 중 M개 차단`; **QR** (`/api/qr`, offline SVG) + worker links on the manager screen; **per-action icons** on the checklist; **vi device voice** button with honest fallback notice; **"이번 지시에서 AWS가 한 일"** trace; "완료 전 체크 불가" rule made visible |
 | Craft & storytelling | README hero screenshot + badges + one-line differentiators; `docs/demo-video-script.md` (2:50 timed, verbal *AWS Amplify Your Ideas* mention); `docs/article-draft.md` (Builder Center ≥500 words, 7 required items); over-claim wording fixed ("local E2E UI response time", "simulated test", "estimate") |
 
-**Honest notes carried into Limitations (from both reviewers)** — live deployment URL not yet up (AWS account not connected),
-hosted demo runs with one demo manager token (per-user auth is roadmap), worker ids are device-local in the demo,
+**Honest notes carried into Limitations** — the live deployment is up at https://kitchenbridge.amplify.app (Amplify Gen 3, `ap-southeast-2`) with Amplify Data API persistence; Bedrock on-demand quota for this new account is still 0 in `ap-southeast-2` (account verification pending), so live AI calls fail closed to the deterministic engine; Polly is outside the scoped session policy and falls back to browser Web Speech; server-side Data API auth is SigV4 `service_role` (per-user Amplify Auth sign-in is roadmap), worker ids are device-local in the demo,
 grading is server code (a DB grading RPC was considered overkill for now — but `confirmations` insert is manager-only),
 and no real-user field test / measured AWS bill exists yet.
 
@@ -653,10 +667,10 @@ and no real-user field test / measured AWS bill exists yet.
 
 ## Limitations & roadmap
 
-- **AWS account not connected yet (top priority — both reviewers)** — live Amplify URL, Bedrock/Polly live calls and real
-  Data API persistence are prepared and unit-tested with a stubbed fetch, but **not yet exercised on a live backend**.
-  Until the preview URL is up, `bootstrap_store()` / RLS / `auth.uid()` type assumptions remain unverified on real infrastructure.
-- **Hosted demo uses one demo manager token** (`KB_ACCESS_TOKEN`). Per-user Amplify Auth sign-in and per-request JWTs are
+- **Live deployment (2026-12-18)** — https://kitchenbridge.amplify.app (production) and https://preview-7uxr--kitchenbridge.amplify.app (preview) run on AWS Amplify Gen 3 in `ap-southeast-2`. Both migrations, `bootstrap_store()` and the Data API were exercised on the live backend (`/api/health` → `200`, `dataBackend: "amplify-data-api"`, `initialized: true`). Verified live: `/demo` full loop (ambiguity block → clarify → send → vi read-back wrong → re-explain → pass → question/answer → done), Grounding Diff guard, manager ambiguity block + per-worker QR, worker vi/zh checklists, server-graded read-back and `task_checks` ticks (screenshots `screenshots/live-*.png`).
+- **Amazon Bedrock live calls blocked by account quota** — integration `kb_bedrock` is connected (`BEDROCK_REGION=ap-southeast-2`, `BEDROCK_MODEL_ID=apac.amazon.nova-lite-v1:0`) and the session policy allows `bedrock:InvokeModel`, but the account's on-demand quota in `ap-southeast-2` is **0** for every model (`ThrottlingException: Too many tokens per day`; `us-east-1` answers “account is currently being verified”). The AI layer fails closed to the deterministic engine; `/api/health` shows `ai.engine: "bedrock"` because the integration is configured, not because a token was served.
+- **Amazon Polly live listening blocked by the scoped session policy** — `POLLY_REGION=ap-southeast-2` is set and Polly works with account credentials directly, but the default `scoped` role-permissions mode does not grant `polly:SynthesizeSpeech` to the deployment role, so `/api/speech/polly` returns `polly_failed` (fallback: browser Web Speech). Switching to `full` role-permissions mode or a custom role is an account-level decision left to the owner.
+- **Hosted demo Data API auth is server-side SigV4 `service_role`** (no 15-minute JWT to expire; see Deploy notes). Per-user Amplify Auth sign-in and per-request JWTs are
   roadmap; public API routes are therefore unauthenticated in demo mode (add rate limiting / Bedrock daily cap before
   wider exposure). No real store data is held here — every scenario is synthetic.
 - **Worker identity in the demo is device-local** (`localStorage` `kb_worker_id_vi/zh`), i.e. per browser/per language, not per
@@ -666,8 +680,8 @@ and no real-user field test / measured AWS bill exists yet.
   would move the whole computation into the DB (roadmap).
 - **Demo mode has no authentication**; the scripted `/demo` auto-answer mode is limited to `seeded && store.demo` tasks
   (auto confirmations are labelled `데모 자동`) and can be disabled with `KITCHENBRIDGE_DEMO_AUTO=0`.
-- **Amplify SSR is serverless** — a plain file store (`.data/state.json`) is not durable there; a hosted preview must set
-  `DATA_BACKEND=amplify` (+ `KB_ACCESS_TOKEN`), and `/api/health` keeps the Basic backend awake only when that token is set.
+- **Amplify SSR is serverless** — a plain file store (`.data/state.json`) is not durable there; a hosted environment sets
+  `DATA_BACKEND=amplify`, and `/api/health` performs a real Data API SELECT via SigV4 so it keeps the Basic backend awake.
 - **The "0.8 s" figure is a local E2E UI round-trip**, not an AI/LLM latency; all costs are public list-price **estimates**.
 - **Transcribe voice pipeline** (S3 upload → job → poll) is Week 3 scope; text input is always available.
 - **Deterministic translations** cover the demo vocabulary and common kitchen phrases; unknown words stay in

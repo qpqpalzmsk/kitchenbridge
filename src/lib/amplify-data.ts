@@ -1,3 +1,4 @@
+import { createHash, createHmac } from "node:crypto";
 import { buildSeedState } from "./seed";
 import {
   STATE_VERSION,
@@ -16,7 +17,11 @@ import {
 //   DATA_BACKEND=amplify
 //   AMPLIFY_BACKEND_URL=...                   (injected by `aws amplifygen3 deploy`)
 //   AMPLIFY_BACKEND_PUBLISHABLE_KEY=...       (injected by `aws amplifygen3 deploy`)
-//   KB_ACCESS_TOKEN=<signed-in manager JWT>   (REQUIRED — RLS is `to authenticated`)
+//   KB_ACCESS_TOKEN=<signed-in member JWT>    (optional — `authenticated` role, RLS applies; 15-min JWT)
+//   (no KB_ACCESS_TOKEN)                      → SigV4 `service_role` signed with the ambient AWS
+//                                               credential chain (deployed Amplify environment role, or
+//                                               local AWS credentials). Server-side only; bypasses RLS.
+//                                               This is the durable mode for the hosted demo.
 //   KITCHENBRIDGE_STORE_ID=<store uuid>       (optional; first store otherwise)
 //
 // Round-2 hardening (migration 20261218233000):
@@ -49,15 +54,109 @@ export class AmplifyConfigError extends Error {
   }
 }
 
-function assertToken(): string {
-  const token = process.env.KB_ACCESS_TOKEN?.trim();
-  if (!token) {
-    throw new AmplifyConfigError(
-      "amplify_auth_required",
-      "DATA_BACKEND=amplify requires KB_ACCESS_TOKEN (signed-in manager JWT). Sign in with Amplify Auth and set the token; RLS only grants the `authenticated` role.",
-    );
+/** The signed-in member's JWT, when one is configured. A user JWT lasts 15 minutes. */
+function accessToken(): string | null {
+  return process.env.KB_ACCESS_TOKEN?.trim() || null;
+}
+
+/** `jwt` = KB_ACCESS_TOKEN (RLS `authenticated`); `sigv4` = server-side service_role signature. */
+export function amplifyAuthMode(): "jwt" | "sigv4" {
+  return accessToken() ? "jwt" : "sigv4";
+}
+
+// Both auth modes are valid now; kept so existing call sites keep working.
+function assertToken(): string | null {
+  return accessToken();
+}
+
+// ---------------------------------------------------------------------------
+// SigV4 signing for the Data API (`service_role`) — mirrors the official
+// @aws-amplifygen3/auth-js sigV4Scheme: signing name `amplifygen3`, region
+// from a region label in the host or AWS_REGION / AWS_DEFAULT_REGION / BEDROCK_REGION.
+// Server-side only: never import or call this from browser code.
+// ---------------------------------------------------------------------------
+class NodeSha256 {
+  private readonly h: ReturnType<typeof createHash> | ReturnType<typeof createHmac>;
+  constructor(secret?: string | Uint8Array) {
+    this.h = secret !== undefined ? createHmac("sha256", secret) : createHash("sha256");
   }
-  return token;
+  update(data: string | Uint8Array): this {
+    this.h.update(data);
+    return this;
+  }
+  async digest(): Promise<Uint8Array> {
+    return new Uint8Array(this.h.digest());
+  }
+}
+
+const REGION_LABEL = /^[a-z]{2,4}(?:-[a-z]+)?-(?:north|south|east|west|central|northeast|northwest|southeast|southwest)-\d{1,2}$/;
+
+function resolveSigningRegion(hostname: string): string {
+  const fromHost = hostname.toLowerCase().split(".").reverse().find((l) => REGION_LABEL.test(l));
+  return fromHost || process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || process.env.BEDROCK_REGION || "ap-southeast-2";
+}
+
+function queryFromRawSearch(search: string): Record<string, string | string[]> {
+  const query: Record<string, string | string[]> = {};
+  const raw = search.startsWith("?") ? search.slice(1) : search;
+  if (!raw) return query;
+  const decode = (s: string) => {
+    try {
+      return decodeURIComponent(s);
+    } catch {
+      return s;
+    }
+  };
+  for (const pair of raw.split("&")) {
+    if (!pair) continue;
+    const eq = pair.indexOf("=");
+    const name = decode(eq === -1 ? pair : pair.slice(0, eq));
+    const value = decode(eq === -1 ? "" : pair.slice(eq + 1));
+    const existing = query[name];
+    if (existing === undefined) query[name] = value;
+    else if (Array.isArray(existing)) existing.push(value);
+    else query[name] = [existing, value];
+  }
+  return query;
+}
+
+async function sigV4Fetch(
+  url: string,
+  init: { method: string; headers: Record<string, string>; body?: string },
+): Promise<Response> {
+  const [{ SignatureV4 }, { defaultProvider }] = await Promise.all([
+    import("@smithy/signature-v4"),
+    import("@aws-sdk/credential-provider-node"),
+  ]);
+  const u = new URL(url);
+  const signer = new SignatureV4({
+    credentials: defaultProvider(),
+    region: resolveSigningRegion(u.hostname),
+    service: "amplifygen3",
+    sha256: NodeSha256 as never,
+    uriEscapePath: false,
+  });
+  const headers: Record<string, string> = { host: u.host };
+  for (const [k, v] of Object.entries(init.headers)) {
+    if (k.toLowerCase() === "apikey") continue; // a SigV4 service_role call needs no publishable key
+    headers[k.toLowerCase()] = v;
+  }
+  const signed = await signer.sign({
+    method: init.method,
+    protocol: u.protocol,
+    hostname: u.hostname,
+    port: u.port ? Number(u.port) : undefined,
+    path: u.pathname,
+    query: queryFromRawSearch(u.search),
+    headers,
+    body: init.body,
+  });
+  const outHeaders: Record<string, string> = {};
+  for (const [k, v] of Object.entries(signed.headers)) {
+    if (k.toLowerCase() === "host") continue;
+    outHeaders[k] = String(v);
+  }
+  return fetch(u.href, { method: init.method, headers: outHeaders, body: init.body, cache: "no-store" });
 }
 
 /** Read the `sub` claim of the JWT (public part, no verification — the API verifies it). */
@@ -80,23 +179,23 @@ interface RestInit {
 }
 
 async function rest<T>(path: string, init?: RestInit): Promise<T> {
-  const token = assertToken();
+  const token = accessToken();
   const base = process.env.AMPLIFY_BACKEND_URL!.replace(/\/$/, "");
   const key = process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY!;
+  const method = init?.method ?? "GET";
+  const body = init?.body !== undefined ? JSON.stringify(init.body) : undefined;
   const headers: Record<string, string> = {
     apikey: key,
     Accept: "application/json",
-    Authorization: `Bearer ${token}`,
   };
+  if (token) headers.Authorization = `Bearer ${token}`;
   if (init?.body !== undefined) headers["Content-Type"] = "application/json";
   if (init?.prefer) headers.Prefer = init.prefer;
 
-  const res = await fetch(`${base}/rest/${path}`, {
-    method: init?.method ?? "GET",
-    headers,
-    body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
-    cache: "no-store",
-  });
+  const url = `${base}/rest/${path}`;
+  const res = token
+    ? await fetch(url, { method, headers, body, cache: "no-store" })
+    : await sigV4Fetch(url, { method, headers, body });
   const text = await res.text();
   let data: unknown = null;
   try {
@@ -487,13 +586,15 @@ export async function amplifySaveState(state: AppState): Promise<void> {
     if (!state.store.name || state.store.name.startsWith("KitchenBridge (not")) state.store.name = store.name;
   }
   const storeId = state.store.id;
-  const merge = (onConflict: string) =>
-    `resolution=merge-duplicates,return=minimal&on_conflict=${encodeURIComponent(onConflict)}`;
+  // PostgREST upsert: the conflict target is a URL parameter (?on_conflict=...);
+  // Prefer carries only the resolution (a non-PK conflict target in Prefer is ignored → 409).
+  const mergePrefer = "resolution=merge-duplicates,return=minimal";
+  const upsertPath = (table: string, onConflict: string) => `${table}?on_conflict=${encodeURIComponent(onConflict)}`;
 
   if (state.unit_dict.length) {
-    await rest("unit_dicts?select=id", {
+    await rest(upsertPath("unit_dicts", "store_id,term,applies_to"), {
       method: "POST",
-      prefer: merge("store_id,term,applies_to"),
+      prefer: mergePrefer,
       body: state.unit_dict.map((u) => ({
         store_id: storeId,
         term: u.term,
@@ -506,9 +607,9 @@ export async function amplifySaveState(state: AppState): Promise<void> {
   }
 
   for (const t of state.tasks) {
-    await rest("tasks", {
+    await rest(upsertPath("tasks", "id"), {
       method: "POST",
-      prefer: merge("id"),
+      prefer: mergePrefer,
       body: {
         id: t.id,
         store_id: storeId,
@@ -542,9 +643,9 @@ export async function amplifySaveState(state: AppState): Promise<void> {
           const { correct: _c, explain: _e, explain_ko: _ek, ...rest } = q;
           return rest;
         });
-        await rest("task_translations", {
+        await rest(upsertPath("task_translations", "task_id,lang"), {
           method: "POST",
-          prefer: merge("task_id,lang"),
+          prefer: mergePrefer,
           body: {
             task_id: t.id,
             lang,
@@ -557,9 +658,9 @@ export async function amplifySaveState(state: AppState): Promise<void> {
             engine: tr.engine,
           },
         });
-        await rest("task_readback_keys", {
+        await rest(upsertPath("task_readback_keys", "task_id,lang"), {
           method: "POST",
-          prefer: merge("task_id,lang"),
+          prefer: mergePrefer,
           body: { task_id: t.id, lang, keys },
         });
       }
@@ -597,17 +698,17 @@ export async function amplifySaveState(state: AppState): Promise<void> {
       checked_at: mark.at,
     }));
     if (checkRows.length) {
-      await rest("task_checks", {
+      await rest(upsertPath("task_checks", "task_id,task_item_id"), {
         method: "POST",
-        prefer: merge("task_id,task_item_id"),
+        prefer: mergePrefer,
         body: checkRows,
       });
     }
 
     for (const q of t.questions) {
-      await rest("questions", {
+      await rest(upsertPath("questions", "id"), {
         method: "POST",
-        prefer: merge("id"),
+        prefer: mergePrefer,
         body: {
           id: q.id,
           task_id: t.id,

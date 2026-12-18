@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { amplifyHealthPing, isAmplifyDataEnabled } from "@/lib/amplify-data";
+import { amplifyAuthMode, amplifyHealthPing, isAmplifyDataEnabled } from "@/lib/amplify-data";
 import { bedrockModelId, isBedrockEnabled } from "@/lib/bedrock";
 import { peekState } from "@/lib/store";
 
@@ -29,7 +29,7 @@ export async function GET() {
       initialized = Boolean(ping.bootstrap?.ready);
       taskCount = ping.bootstrap ? ping.bootstrap.tasks : null;
       if (!ping.ok) {
-        if (!process.env.KB_ACCESS_TOKEN) hints.push("Set KB_ACCESS_TOKEN (signed-in manager JWT) — RLS grants only the authenticated role.");
+        if (!process.env.KB_ACCESS_TOKEN) hints.push("No KB_ACCESS_TOKEN and SigV4 read failed — check the server's AWS credentials (Amplify environment role) or set a signed-in member JWT.");
         else hints.push("Check AMPLIFY_BACKEND_URL / publishable key and that migrations were applied.");
       } else if (!initialized) {
         hints.push("Backend is empty. POST /api/demo/reset (or `npm run bootstrap:amplify`) to create the store, manager member and demo seed.");
@@ -51,6 +51,7 @@ export async function GET() {
       service: "kitchenbridge",
       time: new Date().toISOString(),
       dataBackend: amplify ? "amplify-data-api" : "file",
+      auth: amplify ? amplifyAuthMode() : null,
       initialized,
       db,
       bootstrap,
