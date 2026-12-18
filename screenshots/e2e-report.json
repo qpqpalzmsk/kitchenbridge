@@ -1,17 +1,18 @@
 {
-  "base": "http://127.0.0.1:59999",
+  "base": "http://127.0.0.1:39511",
   "ui_lang": "en",
   "screenshots": [
     "en-01-home-desktop-1440.png",
     "en-01b-home-ko-toggle-desktop-1440.png",
     "en-02-manager-clarify-blocked-desktop-1440.png",
     "en-03-manager-safety-conflict-blocked-desktop-1440.png",
+    "en-03b-manager-typed-edit-4kg-desktop-1440.png",
     "en-04-demo-idle-desktop-1440.png",
     "en-05-demo-step1-clarify-blocked-desktop-1440.png",
     "en-06-demo-step2-vi-checklist-quiz-desktop-1440.png",
     "en-07-demo-step3-wrong-detected-desktop-1440.png",
     "en-08-demo-step4-understood-desktop-1440.png",
-    "en-09-demo-step5-question-ko-desktop-1440.png",
+    "en-09-demo-step5-question-en-desktop-1440.png",
     "en-10-demo-step6-answer-sent-desktop-1440.png",
     "en-11-demo-step7-done-desktop-1440.png",
     "en-12-demo-guard-hallucination-blocked-desktop-1440.png",
@@ -19,6 +20,7 @@
     "en-14-manager-understood-after-demo-desktop-1440.png",
     "en-26-manager-per-worker-qr-desktop-1440.png",
     "en-15-manager-ready-to-send-desktop-1440.png",
+    "en-15b-manager-s1-tasks-desktop-1440.png",
     "en-16-worker-vi-s1-checklist-mobile-390.png",
     "en-17-worker-vi-readback-wrong-mobile-390.png",
     "en-18-worker-vi-readback-passed-mobile-390.png",
@@ -37,7 +39,9 @@
     "en-34-demo-step4-understood-mobile-390.png",
     "en-35-worker-vi-checklist-mobile-390.png",
     "en-36-manager-safety-conflict-blocked-mobile-390.png",
-    "en-37-home-ko-query-mobile-390.png"
+    "en-37-home-ko-query-desktop-1440.png",
+    "en-38-manager-ko-mode-desktop-1440.png",
+    "en-39-manager-en-ui-on-ko-data-desktop-1440.png"
   ],
   "checks": [
     {
@@ -61,7 +65,27 @@
       "detail": ""
     },
     {
-      "name": "reset 200",
+      "name": "reset(lang=en) 200",
+      "ok": true,
+      "detail": "http 200"
+    },
+    {
+      "name": "reset rejects an invalid lang (400)",
+      "ok": true,
+      "detail": "http 400"
+    },
+    {
+      "name": "EN seed: 4 tasks with English source_text",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "EN seed: public state JSON contains zero Hangul",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "EN seed statuses: needs_clarification / needs_clarification / blocked / completed",
       "ok": true,
       "detail": ""
     },
@@ -71,37 +95,87 @@
       "detail": ""
     },
     {
-      "name": "home scenario A shows Galbi (갈비) in EN, old menu gone",
+      "name": "home shows English scenario A source + Galbi",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "home nav is English",
+      "name": "home shows English scenario B source",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "home shows English scenario C source",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "home has NO 'Meaning in English' duplicate box",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "home hero chip shows live AWS state",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "home architecture note mentions Polly live + Bedrock Korean path",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — home (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — home (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — home (EN)",
+      "ok": true,
+      "detail": "한국어"
     },
     {
       "name": "한국어 toggle switches the UI to Korean",
       "ok": true,
-      "detail": "http://127.0.0.1:59999/?ui=ko"
+      "detail": "http://127.0.0.1:39511/?ui=ko"
     },
     {
-      "name": "?ui=ko is reflected in the URL",
-      "ok": true,
-      "detail": "http://127.0.0.1:59999/?ui=ko"
-    },
-    {
-      "name": "EN toggle switches the UI back to English",
-      "ok": true,
-      "detail": "http://127.0.0.1:59999/?ui=en"
-    },
-    {
-      "name": "S2 shows English unit ambiguity question",
+      "name": "home KO shows the Korean scenario source",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "S2 shows English time ambiguity question",
+      "name": "?ui=ko is reflected in the URL",
+      "ok": true,
+      "detail": "http://127.0.0.1:39511/?ui=ko"
+    },
+    {
+      "name": "UI language toggle does NOT reset the data (same task ids/status)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "EN toggle switches the UI back to English",
+      "ok": true,
+      "detail": "http://127.0.0.1:39511/?ui=en"
+    },
+    {
+      "name": "S2 shows English unit ambiguity (box)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "S2 shows English unit ambiguity (pot)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "S2 shows English time ambiguity (6 o'clock)",
       "ok": true,
       "detail": ""
     },
@@ -111,9 +185,29 @@
       "detail": ""
     },
     {
-      "name": "S2 keeps the Korean source text and KO lines",
+      "name": "S2 shows the English source quote and no KO: lines",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "S2 suggested answers are English (10 kg · 30 servings · today before 18:00)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — manager S2 (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — manager S2 (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — manager S2 (EN)",
+      "ok": true,
+      "detail": "한국어"
     },
     {
       "name": "S2 send blocked before clarification (409)",
@@ -121,9 +215,34 @@
       "detail": "http 409"
     },
     {
+      "name": "S2 gate reasons are English",
+      "ok": true,
+      "detail": "[{\"code\": \"needs_clarification\", \"text\": \"3 ambiguous item(s) must be clarified before sending.\"}, {\"code\": \"safety_ack\", \"text\": \"Tick that you have reviewed the safety/allergy items before sending.\""
+    },
+    {
       "name": "S3 shows English safety-conflict message",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "S3 shows the English conflict task title",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — manager S3 (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — manager S3 (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — manager S3 (EN)",
+      "ok": true,
+      "detail": "한국어"
     },
     {
       "name": "S3 send blocked by safety conflict (409)",
@@ -136,6 +255,91 @@
       "detail": "http 409"
     },
     {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — manager S3 after ack (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — manager S3 after ack (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — manager S3 after ack (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
+      "name": "EN block error is English",
+      "ok": true,
+      "detail": "Send blocked: The allergy warning (shrimp) and a task using the same ingredient ‘Make shrimp fried rice (10 servings)’ b"
+    },
+    {
+      "name": "Scenario B button fills the English instruction",
+      "ok": true,
+      "detail": "Slice two boxes of onions and put them on fridge shelf 2, and boil one pot of ki"
+    },
+    {
+      "name": "Typed edit: '4 kg' removes the box question, keeps pot + 6 o'clock",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Typed edit: the parsed card shows 4 kg",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — manager typed edit (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — manager typed edit (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — manager typed edit (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — demo idle (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — demo idle (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — demo idle (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
+      "name": "demo step1 shows English 3 ambiguity questions + English source",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — demo step 1 clarify (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — demo step 1 clarify (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — demo step 1 clarify (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
       "name": "demo EN adds English gloss for the Vietnamese safety banner",
       "ok": true,
       "detail": ""
@@ -146,17 +350,122 @@
       "detail": ""
     },
     {
+      "name": "demo EN step gloss shows the converted quantity & 18:00",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "quiz option glosses use singular/plural correctly",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "wrong answer detected within 15 seconds",
+      "name": "demo EN quiz prompt gloss is English",
       "ok": true,
-      "detail": "⏱ Wrong answer caught 1.4s"
+      "detail": ""
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — demo step 2 vi checklist + quiz (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — demo step 2 vi checklist + quiz (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — demo step 2 vi checklist + quiz (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
+      "name": "wrong answer detected within 15 seconds (EN demo)",
+      "ok": true,
+      "detail": "⏱ Wrong answer caught 1.1s"
     },
     {
       "name": "wrong-answer explanation has an English gloss",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — demo step 3 wrong answer (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — demo step 3 wrong answer (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — demo step 3 wrong answer (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — demo step 4 understood (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — demo step 4 understood (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — demo step 4 understood (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — demo step 5 question (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — demo step 5 question (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — demo step 5 question (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — demo step 6 answer (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — demo step 6 answer (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — demo step 6 answer (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — demo step 7 done (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — demo step 7 done (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — demo step 7 done (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
+      "name": "guard: English source highlighted + English draft",
       "ok": true,
       "detail": ""
     },
@@ -171,14 +480,44 @@
       "detail": ""
     },
     {
-      "name": "grounding diff has red struck chips",
+      "name": "grounding diff has red struck chips (6 blocked of 11)",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "guard diff field labels are English (Quantity/Time/Location)",
+      "name": "guard diff field labels are English (Ingredient/Quantity/Time/Location)",
       "ok": true,
-      "detail": "AI draft field diff — 6 of 11 blocked\nIngredient\n김치찌개\nQuantity\n한 솥\nTime\n6시 전\nIngredient\n돼지고기\n✕\nQuantity\n2kg\n✕\nTitle\n돼지고기 2kg 추가\n✕\nIngredient\n김치찌개\nTime\n20분\n✕\nLocation\n냉장고 2층\n✕\nTitle\n김치찌개 20분 더 끓이기\n✕\nTi"
+      "detail": "AI draft field diff — 6 of 11 blocked\nIngredient\nkimchi stew\nQuantity\none pot\nTime\n6 o'clock\nIngredient\npork\n✕\nQuantity\n2 kg\n✕\nTitle\nAdd 2 kg of pork\n✕\nIngredient\nkimchi stew\nTime\n20 minutes\n✕\nLocatio"
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — demo guard blocked (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — demo guard blocked (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — demo guard blocked (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — demo guard passed (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — demo guard passed (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — demo guard passed (EN)",
+      "ok": true,
+      "detail": "한국어"
     },
     {
       "name": "manager sees 2 read-back attempts (wrong then pass)",
@@ -186,14 +525,14 @@
       "detail": ""
     },
     {
-      "name": "per-worker row names the demo worker",
+      "name": "per-worker row names the demo worker (no Hangul)",
       "ok": true,
-      "detail": ""
+      "detail": "Sent at\n02:11:23\nChecklist progress\n0/2 items checked\nPer-worker understanding · completion\nNguyễn Văn A (demo)\nVI\nUnder"
     },
     {
-      "name": "AWS trace card is English",
+      "name": "AWS trace card is English & honest (deterministic EN parse, deterministic translation)",
       "ok": true,
-      "detail": ""
+      "detail": "What AWS did for this instruction\nStructuring: deterministic rule parser\nTranslation: VI=deterministic · ZH=deterministic\nHallucination guard: 0 violations\nData: local file store"
     },
     {
       "name": "QR image renders (server-generated SVG)",
@@ -201,7 +540,32 @@
       "detail": ""
     },
     {
-      "name": "S1 vague clarification accepted",
+      "name": "manager shows the worker question in English (no KO text)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — manager understood after demo (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — manager understood after demo (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — manager understood after demo (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
+      "name": "S1 vague question is English ('as needed')",
+      "ok": true,
+      "detail": "‘as needed’ — please give the store's standard amount. (e.g. how many g or ml per 1 kg)"
+    },
+    {
+      "name": "S1 vague clarification accepted (English answer)",
       "ok": true,
       "detail": ""
     },
@@ -211,19 +575,39 @@
       "detail": ""
     },
     {
-      "name": "S1 shows translated safety (fire/hygiene) in both languages",
+      "name": "S1 shows translated safety (fire/hygiene) in both mother tongues",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "S1 shows Korean 갈비 source/answer (old menu gone) and English gloss",
+      "name": "S1 shows English galbi source + English note + vi/zh translations",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "S1 shows English safety gloss + unit dict entry",
+      "name": "S1 shows English safety gloss + EN unit dict label",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "S1 task card hides the KO: line in EN mode",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — manager S1 ready (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — manager S1 ready (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — manager S1 ready (EN)",
+      "ok": true,
+      "detail": "한국어"
     },
     {
       "name": "S1 send accepted after gate passes",
@@ -246,6 +630,11 @@
       "detail": ""
     },
     {
+      "name": "worker EN hides KO: / Tiếng Hàn: / Nguyên văn tiếng Hàn lines",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "check rows are locked before read-back passes",
       "ok": true,
       "detail": ""
@@ -261,6 +650,51 @@
       "detail": "overflow=0px"
     },
     {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — worker vi S1 checklist mobile (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — worker vi S1 checklist mobile (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — worker vi S1 checklist mobile (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — worker vi S1 readback wrong (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — worker vi S1 readback wrong (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — worker vi S1 readback wrong (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — worker vi S1 all done (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — worker vi S1 all done (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — worker vi S1 all done (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
       "name": "S1 completes after readback pass + all checks",
       "ok": true,
       "detail": "completed"
@@ -268,7 +702,7 @@
     {
       "name": "checks record who & when (worker_id + at)",
       "ok": true,
-      "detail": "{\"task-1\": {\"worker_id\": \"vi-979e4f72\", \"at\": \"2026-12-18T14:22:57.937Z\"}, \"task-2\": {\"worker_id\": \"vi-979e4f72\", \"at\": \"2026-12-18T14:22:58.229Z\"}, \"task-3\": {\"worker_id\": \"vi-979e4f72\", \"at\": \"2026-"
+      "detail": "{\"task-1\": {\"worker_id\": \"vi-756323a9\", \"at\": \"2026-12-18T17:11:35.464Z\"}, \"task-2\": {\"worker_id\": \"vi-756323a9\", \"at\": \"2026-12-18T17:11:35.748Z\"}, \"task-3\": {\"worker_id\": \"vi-756323a9\", \"at\": \"2026-"
     },
     {
       "name": "vi listen shows device-voice / honest fallback notice (EN)",
@@ -276,9 +710,89 @@
       "detail": "No matching voice on this device — read the large text below."
     },
     {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — worker zh S2 checklist mobile (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — worker zh S2 checklist mobile (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — worker zh S2 checklist mobile (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
       "name": "zh listen gives Polly/Web Speech/fallback notice",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — worker vi S2 question asked (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — worker vi S2 question asked (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — worker vi S2 question asked (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
+      "name": "manager EN shows the worker's question in English only",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — manager S2 question translated (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — manager S2 question translated (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — manager S2 question translated (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — manager S2 answer sent (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — manager S2 answer sent (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — manager S2 answer sent (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — worker vi S2 answer received (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — worker vi S2 answer received (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — worker vi S2 answer received (EN)",
+      "ok": true,
+      "detail": "한국어"
     },
     {
       "name": "home mobile EN has no horizontal overflow",
@@ -291,14 +805,59 @@
       "detail": ""
     },
     {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — home mobile (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — home mobile (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — home mobile (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
       "name": "manager mobile EN has no horizontal overflow",
       "ok": true,
       "detail": "overflow=0px"
     },
     {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — manager S2 mobile (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — manager S2 mobile (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — manager S2 mobile (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
       "name": "demo step 1 mobile EN has no horizontal overflow",
       "ok": true,
       "detail": "overflow=0px"
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — demo step1 mobile (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — demo step1 mobile (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — demo step1 mobile (EN)",
+      "ok": true,
+      "detail": "한국어"
     },
     {
       "name": "mobile: wrong answer detected within 15s",
@@ -311,9 +870,54 @@
       "detail": "overflow=0px"
     },
     {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — demo step3 mobile (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — demo step3 mobile (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — demo step3 mobile (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — demo step4 mobile (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — demo step4 mobile (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — demo step4 mobile (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
       "name": "worker mobile EN has no horizontal overflow",
       "ok": true,
       "detail": "overflow=0px"
+    },
+    {
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — worker vi S2 mobile (EN)",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "EN html lang is en — worker vi S2 mobile (EN)",
+      "ok": true,
+      "detail": "en"
+    },
+    {
+      "name": "toggle label is exactly 한국어 — worker vi S2 mobile (EN)",
+      "ok": true,
+      "detail": "한국어"
     },
     {
       "name": "manager safety conflict mobile EN has no horizontal overflow",
@@ -321,31 +925,200 @@
       "detail": "overflow=0px"
     },
     {
-      "name": "?ui=ko query param renders the Korean UI",
+      "name": "EN Hangul scanner: 0 Hangul outside the toggle — manager S3 mobile (EN)",
       "ok": true,
-      "detail": "http://127.0.0.1:59999/?ui=ko"
+      "detail": "[]"
     },
     {
-      "name": "home mobile KO has no horizontal overflow",
+      "name": "EN html lang is en — manager S3 mobile (EN)",
       "ok": true,
-      "detail": "overflow=0px"
+      "detail": "en"
     },
     {
-      "name": "cookie keeps the Korean choice on the next page load",
+      "name": "toggle label is exactly 한국어 — manager S3 mobile (EN)",
+      "ok": true,
+      "detail": "한국어"
+    },
+    {
+      "name": "reset(lang=ko) 200",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "EN toggle returns to English and persists",
+      "name": "KO seed keeps the Korean original instructions",
       "ok": true,
-      "detail": "http://127.0.0.1:59999/?ui=en"
+      "detail": "양파 두 박스 썰어서 냉장고 2층에 넣고, 김치찌개 한"
+    },
+    {
+      "name": "?ui=ko renders the Korean UI with Korean scenario source",
+      "ok": true,
+      "detail": "http://127.0.0.1:39511/?ui=ko"
+    },
+    {
+      "name": "KO mode manager shows Korean ambiguity questions + KO lines",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "EN UI under browser locale ko-KR shows no Hangul (locale-independent date formatting)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "EN UI labels stay English on KO-seeded data (browser locale ko-KR)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "404 page has no Hangul",
+      "ok": true,
+      "detail": "[]"
     }
   ],
   "timer": {
-    "text": "⏱ Wrong answer caught 1.4s",
-    "seconds": 1.4,
+    "text": "⏱ Wrong answer caught 1.1s",
+    "seconds": 1.1,
     "mobile_text": "⏱ Wrong answer caught 0.4s",
     "mobile_seconds": 0.4
   },
+  "hangul_scans": [
+    {
+      "where": "home (EN)",
+      "leaks": []
+    },
+    {
+      "where": "manager S2 (EN)",
+      "leaks": []
+    },
+    {
+      "where": "manager S3 (EN)",
+      "leaks": []
+    },
+    {
+      "where": "manager S3 after ack (EN)",
+      "leaks": []
+    },
+    {
+      "where": "manager typed edit (EN)",
+      "leaks": []
+    },
+    {
+      "where": "demo idle (EN)",
+      "leaks": []
+    },
+    {
+      "where": "demo step 1 clarify (EN)",
+      "leaks": []
+    },
+    {
+      "where": "demo step 2 vi checklist + quiz (EN)",
+      "leaks": []
+    },
+    {
+      "where": "demo step 3 wrong answer (EN)",
+      "leaks": []
+    },
+    {
+      "where": "demo step 4 understood (EN)",
+      "leaks": []
+    },
+    {
+      "where": "demo step 5 question (EN)",
+      "leaks": []
+    },
+    {
+      "where": "demo step 6 answer (EN)",
+      "leaks": []
+    },
+    {
+      "where": "demo step 7 done (EN)",
+      "leaks": []
+    },
+    {
+      "where": "demo guard blocked (EN)",
+      "leaks": []
+    },
+    {
+      "where": "demo guard passed (EN)",
+      "leaks": []
+    },
+    {
+      "where": "manager understood after demo (EN)",
+      "leaks": []
+    },
+    {
+      "where": "manager S1 ready (EN)",
+      "leaks": []
+    },
+    {
+      "where": "worker vi S1 checklist mobile (EN)",
+      "leaks": []
+    },
+    {
+      "where": "worker vi S1 readback wrong (EN)",
+      "leaks": []
+    },
+    {
+      "where": "worker vi S1 all done (EN)",
+      "leaks": []
+    },
+    {
+      "where": "worker zh S2 checklist mobile (EN)",
+      "leaks": []
+    },
+    {
+      "where": "worker vi S2 question asked (EN)",
+      "leaks": []
+    },
+    {
+      "where": "manager S2 question translated (EN)",
+      "leaks": []
+    },
+    {
+      "where": "manager S2 answer sent (EN)",
+      "leaks": []
+    },
+    {
+      "where": "worker vi S2 answer received (EN)",
+      "leaks": []
+    },
+    {
+      "where": "home mobile (EN)",
+      "leaks": []
+    },
+    {
+      "where": "manager S2 mobile (EN)",
+      "leaks": []
+    },
+    {
+      "where": "demo step1 mobile (EN)",
+      "leaks": []
+    },
+    {
+      "where": "demo step3 mobile (EN)",
+      "leaks": []
+    },
+    {
+      "where": "demo step4 mobile (EN)",
+      "leaks": []
+    },
+    {
+      "where": "worker vi S2 mobile (EN)",
+      "leaks": []
+    },
+    {
+      "where": "manager S3 mobile (EN)",
+      "leaks": []
+    },
+    {
+      "where": "404 page",
+      "leaks": [
+        [
+          "toggle-missing-or-changed",
+          "null"
+        ]
+      ]
+    }
+  ],
   "ok": true
 }

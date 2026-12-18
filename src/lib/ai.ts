@@ -7,6 +7,7 @@ import {
 import { checkGrounding } from "./guard";
 import { ITEM_LEX, translateFreeText } from "./lexicon";
 import { parseInstruction, extractNumbers, type ParseOptions } from "./parser";
+import { isKoreanText } from "./parser-en";
 import { translateInstruction } from "./translate";
 import { verifyTranslation } from "./verify";
 import type { StructuredInstruction, Translation, WorkerLang } from "./schema";
@@ -23,6 +24,9 @@ export async function parseInstructionSmart(
   opts?: ParseOptions,
 ): Promise<StructuredInstruction> {
   const base = parseInstruction(sourceText, unitDict, opts);
+  // Non-Korean (English) sources are structured by the deterministic English parser only —
+  // the Bedrock parse prompt is Korean-tuned and any drift would surface Korean text in EN mode.
+  if (!isKoreanText(sourceText)) return base;
   if (!isBedrockEnabled()) return base;
 
   const draft = await bedrockParseDraft(sourceText);
@@ -90,6 +94,8 @@ export async function translateSmart(
   lang: WorkerLang,
 ): Promise<Translation> {
   const det = translateInstruction(structured, lang);
+  // English-source tasks: deterministic translation only (honest in the AWS trace: engine=deterministic).
+  if (!isKoreanText(structured.source_text)) return det;
   if (!isBedrockEnabled()) return det;
   const bed = await bedrockTranslate(structured, lang);
   if (!bed) return det;
@@ -103,30 +109,35 @@ export async function translateSmart(
 
 // ------------------- worker question / manager answer ---------------------
 
-const QUESTION_LEX: Record<WorkerLang, Record<string, { ko: string; vi: string; zh: string }>> = {
+const QUESTION_LEX: Record<WorkerLang, Record<string, { ko: string; en: string; vi: string; zh: string }>> = {
   vi: {
     "hành tây cắt dày bao nhiêu": {
       ko: "양파를 얼마나 굵게 썰어요?",
+      en: "How thick should the onions be sliced?",
       vi: "Hành tây cắt dày bao nhiêu?",
       zh: "洋葱要切多厚？",
     },
     "cắt hành tây dày bao nhiêu": {
       ko: "양파를 얼마나 굵게 썰어요?",
+      en: "How thick should the onions be sliced?",
       vi: "Hành tây cắt dày bao nhiêu?",
       zh: "洋葱要切多厚？",
     },
     "tôi có thể rửa tay ở đâu": {
       ko: "손은 어디서 씻어요?",
+      en: "Where can I wash my hands?",
       vi: "Tôi có thể rửa tay ở đâu?",
       zh: "洗手在哪里？",
     },
     "bao giờ thì xong": {
       ko: "몇 시까지 끝내야 해요?",
+      en: "By what time must it be finished?",
       vi: "Bao giờ thì xong?",
       zh: "几点前要完成？",
     },
     "có được cho thêm đường không": {
       ko: "설탕을 더 넣어도 돼요?",
+      en: "Can I add sugar?",
       vi: "Có được cho thêm đường không?",
       zh: "可以加糖吗？",
     },
@@ -134,55 +145,65 @@ const QUESTION_LEX: Record<WorkerLang, Record<string, { ko: string; vi: string; 
   zh: {
     "洋葱要切多厚？": {
       ko: "양파를 얼마나 굵게 썰어요?",
+      en: "How thick should the onions be sliced?",
       vi: "Hành tây cắt dày bao nhiêu?",
       zh: "洋葱要切多厚？",
     },
     "洗手在哪里？": {
       ko: "손은 어디서 씻어요?",
+      en: "Where can I wash my hands?",
       vi: "Tôi có thể rửa tay ở đâu?",
       zh: "洗手在哪里？",
     },
     "几点前要完成？": {
       ko: "몇 시까지 끝내야 해요?",
+      en: "By what time must it be finished?",
       vi: "Bao giờ thì xong?",
       zh: "几点前要完成？",
     },
     "可以加糖吗？": {
       ko: "설탕을 더 넣어도 돼요?",
+      en: "Can I add sugar?",
       vi: "Có được cho thêm đường không?",
       zh: "可以加糖吗？",
     },
   },
 };
 
-const ANSWER_LEX: { ko: string; vi: string; zh: string }[] = [
+const ANSWER_LEX: { ko: string; en: string; vi: string; zh: string }[] = [
   {
     ko: "양파는 5mm 정도로 썰어 주세요",
+    en: "Slice the onions about 5 mm thick",
     vi: "Cắt hành tây dày khoảng 5 mm nhé.",
     zh: "请把洋葱切约5毫米厚。",
   },
   {
     ko: "5mm 정도로 썰어 주세요",
+    en: "Slice about 5 mm thick",
     vi: "Cắt dày khoảng 5 mm nhé.",
     zh: "请切约5毫米厚。",
   },
   {
     ko: "손은 싱크대 옆 세면대에서 씻어 주세요",
+    en: "Wash your hands at the basin next to the sink",
     vi: "Rửa tay ở bồn rửa cạnh bồn rửa bát nhé.",
     zh: "请在水槽旁的洗手池洗手。",
   },
   {
     ko: "18시 전까지 끝내 주세요",
+    en: "Finish before 18:00",
     vi: "Xong trước 18:00 nhé.",
     zh: "请在18:00前完成。",
   },
   {
     ko: "설탕은 넣지 마세요",
+    en: "Do not add sugar",
     vi: "Không cho đường nhé.",
     zh: "不要放糖。",
   },
   {
     ko: "네, 그렇게 해 주세요",
+    en: "Yes, please do that",
     vi: "Vâng, làm như vậy nhé.",
     zh: "好的，请那样做。",
   },
@@ -197,12 +218,15 @@ export const QUICK_ANSWERS: string[] = [
 
 const normKey = (s: string) => s.toLowerCase().replace(/[?!.。？！]/g, "").replace(/\s+/g, " ").trim();
 
-export async function workerQuestionToKo(text: string, lang: WorkerLang): Promise<string> {
+type QuestionTarget = "ko" | "en";
+
+/** Worker question (vi/zh) → the chef's reading language ("ko" for Korean-source tasks, "en" for English-source tasks). */
+export async function workerQuestionToLang(text: string, lang: WorkerLang, target: QuestionTarget): Promise<string> {
   const key = normKey(text);
   for (const [k, v] of Object.entries(QUESTION_LEX[lang])) {
-    if (normKey(k) === key) return v.ko;
+    if (normKey(k) === key) return target === "en" ? v.en : v.ko;
   }
-  if (isBedrockEnabled()) {
+  if (target === "ko" && isBedrockEnabled()) {
     const tr = await bedrockTextTranslate(text, lang, "ko");
     if (tr) return tr;
   }
@@ -212,15 +236,19 @@ export async function workerQuestionToKo(text: string, lang: WorkerLang): Promis
     const word = lang === "vi" ? lex.vi : lex.zh;
     if (word && word.length >= 2) out = out.split(word).join(ko);
   }
-  if (out !== text) return `[자동 번역] ${out}`;
-  return `[번역 필요 — 원문] ${text}`;
+  if (out !== text) return target === "en" ? `[dictionary] ${out}` : `[자동 번역] ${out}`;
+  return target === "en" ? `[needs translation — original] ${text}` : `[번역 필요 — 원문] ${text}`;
+}
+
+export async function workerQuestionToKo(text: string, lang: WorkerLang): Promise<string> {
+  return workerQuestionToLang(text, lang, "ko");
 }
 
 export async function koAnswerToWorker(answerKo: string, lang: WorkerLang): Promise<string> {
   const key = normKey(answerKo);
-  const hit = ANSWER_LEX.find((a) => normKey(a.ko) === key);
+  const hit = ANSWER_LEX.find((a) => normKey(a.ko) === key || normKey(a.en) === key);
   if (hit) return lang === "vi" ? hit.vi : hit.zh;
-  if (isBedrockEnabled()) {
+  if (isBedrockEnabled() && isKoreanText(answerKo)) {
     const tr = await bedrockTextTranslate(answerKo, "ko", lang);
     if (tr) return tr;
   }

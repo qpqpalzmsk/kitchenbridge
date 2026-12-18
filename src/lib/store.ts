@@ -6,6 +6,7 @@ import {
   amplifySeedDemo,
   isAmplifyDataEnabled,
 } from "./amplify-data";
+import type { SourceLang } from "./demo-data";
 import { buildSeedState } from "./seed";
 import { STATE_VERSION, type AppState, type CheckMark } from "./schema";
 
@@ -115,7 +116,7 @@ export async function loadState(): Promise<AppState> {
   }
   const existing = await loadFileState();
   if (existing) return existing;
-  const seeded = await buildSeedState(0);
+  const seeded = await buildSeedState(0, "en");
   await saveFileState(seeded);
   return seeded;
 }
@@ -131,13 +132,13 @@ export async function mutateState<T>(fn: (state: AppState) => Promise<{ state: A
 }
 
 /** Demo reset: re-seed the 3 scenarios + the completed sample (explicit POST only). */
-export async function resetState(): Promise<AppState> {
+export async function resetState(lang: SourceLang = "en"): Promise<AppState> {
   return withStateLock(async () => {
     if (isAmplifyDataEnabled()) {
-      return amplifySeedDemo(1);
+      return amplifySeedDemo(1, lang);
     }
     const prev = await loadFileState();
-    const seeded = await buildSeedState((prev?.reset_count ?? 0) + 1);
+    const seeded = await buildSeedState((prev?.reset_count ?? 0) + 1, lang);
     await saveFileState(seeded);
     return seeded;
   });

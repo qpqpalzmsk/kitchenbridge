@@ -60,6 +60,39 @@ export const ITEM_LEX: Record<string, Lex> = {
   참깨: { vi: "vừng", zh: "芝麻" },
   콩: { vi: "đậu nành", zh: "大豆" },
   리터: { vi: "lít", zh: "升" },
+  // --- English source items (EN mode) ---
+  galbi: { vi: "sườn nướng", zh: "烤排骨" },
+  "pork ribs": { vi: "sườn heo", zh: "猪排骨" },
+  ribs: { vi: "sườn", zh: "排骨" },
+  onion: { vi: "hành tây", zh: "洋葱" },
+  onions: { vi: "hành tây", zh: "洋葱" },
+  "kimchi stew": { vi: "canh kimchi", zh: "泡菜汤" },
+  "shrimp fried rice": { vi: "cơm rang tôm", zh: "虾仁炒饭" },
+  "fried rice": { vi: "cơm rang", zh: "炒饭" },
+  "seasoning ingredients": { vi: "nguyên liệu gia vị", zh: "调料材料" },
+  seasoning: { vi: "gia vị", zh: "调料" },
+  shrimp: { vi: "tôm", zh: "虾" },
+  peanuts: { vi: "đậu phộng", zh: "花生" },
+  peanut: { vi: "đậu phộng", zh: "花生" },
+  "kitchen floor": { vi: "sàn bếp", zh: "厨房地板" },
+  floor: { vi: "sàn", zh: "地板" },
+  "cold water": { vi: "nước lạnh", zh: "冷水" },
+  water: { vi: "nước", zh: "水" },
+  garlic: { vi: "tỏi", zh: "大蒜" },
+  sugar: { vi: "đường", zh: "白糖" },
+  salt: { vi: "muối", zh: "盐" },
+  pepper: { vi: "tiêu", zh: "胡椒" },
+  "soy sauce": { vi: "nước tương", zh: "酱油" },
+  "sesame oil": { vi: "dầu mè", zh: "香油" },
+  pork: { vi: "thịt heo", zh: "猪肉" },
+  chicken: { vi: "thịt gà", zh: "鸡肉" },
+  beef: { vi: "thịt bò", zh: "牛肉" },
+  rice: { vi: "cơm", zh: "米饭" },
+  egg: { vi: "trứng", zh: "鸡蛋" },
+  eggs: { vi: "trứng", zh: "鸡蛋" },
+  milk: { vi: "sữa", zh: "牛奶" },
+  soup: { vi: "canh", zh: "汤" },
+  fish: { vi: "cá", zh: "鱼" },
 };
 
 export const ACTION_LEX: Record<string, Lex> = {
@@ -71,7 +104,7 @@ export const ACTION_LEX: Record<string, Lex> = {
   fry: { vi: "chiên", zh: "油炸" },
   blanch: { vi: "trần", zh: "焯水" },
   thaw: { vi: "rã đông", zh: "解冻" },
-  marinate: { vi: "ướp gia vị", zh: "腌制" },
+  marinate: { vi: "ướp", zh: "腌制" },
   portion: { vi: "chia phần", zh: "分装" },
   take_out: { vi: "lấy ra", zh: "取出" },
   wash: { vi: "rửa", zh: "清洗" },
@@ -110,6 +143,26 @@ export const UNIT_LEX: Record<string, Lex> = {
   근: { vi: "cân", zh: "斤" },
   시간: { vi: "giờ", zh: "小时" },
   분: { vi: "phút", zh: "分钟" },
+  // --- English source units (EN mode) ---
+  box: { vi: "thùng", zh: "箱" },
+  bag: { vi: "túi", zh: "袋" },
+  pot: { vi: "nồi", zh: "锅" },
+  serving: { vi: "phần", zh: "份" },
+  piece: { vi: "cái", zh: "个" },
+  tray: { vi: "khay", zh: "板" },
+  pack: { vi: "gói", zh: "包" },
+  cup: { vi: "cốc", zh: "杯" },
+  spoon: { vi: "thìa", zh: "勺" },
+  pinch: { vi: "nhúm", zh: "撮" },
+  handful: { vi: "nắm", zh: "把" },
+  bunch: { vi: "bó", zh: "把" },
+  bottle: { vi: "chai", zh: "瓶" },
+  can: { vi: "lon", zh: "罐" },
+  tub: { vi: "hộp", zh: "桶" },
+  case: { vi: "thùng", zh: "箱" },
+  plate: { vi: "đĩa", zh: "盘" },
+  pan: { vi: "chảo", zh: "锅" },
+  bowl: { vi: "bát", zh: "碗" },
 };
 
 export const STORAGE_LEX: Record<string, Lex> = {
@@ -123,6 +176,16 @@ export const STORAGE_LEX: Record<string, Lex> = {
   보온밥솥: { vi: "Nồi cơm điện", zh: "保温饭锅" },
   오븐: { vi: "Lò nướng", zh: "烤箱" },
   튀김기: { vi: "Máy chiên", zh: "油炸机" },
+  // --- English source storage words (EN mode) ---
+  fridge: { vi: "Tủ lạnh", zh: "冰箱" },
+  freezer: { vi: "Tủ đông", zh: "冷冻室" },
+  sink: { vi: "Bồn rửa", zh: "水槽" },
+  counter: { vi: "Quầy bếp", zh: "操作台" },
+  shelf: { vi: "Kệ", zh: "货架" },
+  storage: { vi: "Kho", zh: "仓库" },
+  warmer: { vi: "Tủ ấm", zh: "保温柜" },
+  oven: { vi: "Lò nướng", zh: "烤箱" },
+  fryer: { vi: "Máy chiên", zh: "油炸机" },
 };
 
 export const SAFETY_KIND_LEX: Record<string, Lex> = {
@@ -151,6 +214,8 @@ export function translateItem(item: string | null, lang: WorkerLang): string | n
 
 /** Best-effort phrase translation for short owner clarifications / notes. Unknown words stay in Korean. */
 export function translateFreeText(text: string, lang: WorkerLang): string {
+  const canned = NOTE_EN_LEX[text.trim().toLowerCase()];
+  if (canned) return lex(lang, canned, text.trim());
   let out = text.trim();
   // "1kg당" → "mỗi 1kg" / "每1公斤"
   out = out.replace(/(\d+(?:\.\d+)?)\s*(kg|g|ml|L)\s*당/g, (_m, n: string, u: string) => {
@@ -170,15 +235,45 @@ export function translateFreeText(text: string, lang: WorkerLang): string {
 
 export function translateUnit(unit: string | null, lang: WorkerLang): string {
   if (!unit) return "";
-  return lex(lang, UNIT_LEX[unit], unit);
+  const direct = UNIT_LEX[unit];
+  if (direct) return lex(lang, direct, unit);
+  // plural English units ("servings", "boxes") → singular entry
+  const low = unit.toLowerCase();
+  if (UNIT_LEX[low]) return lex(lang, UNIT_LEX[low], unit);
+  if (low.endsWith("s") && UNIT_LEX[low.slice(0, -1)]) return lex(lang, UNIT_LEX[low.slice(0, -1)], unit);
+  if (low.endsWith("es") && UNIT_LEX[low.slice(0, -2)]) return lex(lang, UNIT_LEX[low.slice(0, -2)], unit);
+  return unit;
 }
+
+/** Canned translations for the English demo's clarification answers (chef notes). */
+const NOTE_EN_LEX: Record<string, Lex> = {
+  "100 g of seasoning per 1 kg of galbi": { vi: "100 g gia vị cho mỗi 1 kg sườn nướng", zh: "每1公斤烤排骨用100克调料" },
+  "per 1 kg: soy sauce 50 ml · sugar 20 g · garlic 10 g": {
+    vi: "Mỗi 1 kg: nước tương 50 ml · đường 20 g · tỏi 10 g",
+    zh: "每1公斤：酱油50毫升·白糖20克·大蒜10克",
+  },
+  "slice the onions about 5 mm thick": { vi: "Cắt hành tây dày khoảng 5 mm nhé.", zh: "请把洋葱切约5毫米厚。" },
+  "finish before 18:00": { vi: "Xong trước 18:00 nhé.", zh: "请在18:00前完成。" },
+  "do not add sugar": { vi: "Không cho đường nhé.", zh: "不要放糖。" },
+  "yes, please do that": { vi: "Vâng, làm như vậy nhé.", zh: "好的，请那样做。" },
+  "wash your hands at the basin next to the sink": { vi: "Rửa tay ở bồn rửa cạnh bồn rửa bát nhé.", zh: "请在水槽旁的洗手池洗手。" },
+};
 
 export function translateStorage(location: string, lang: WorkerLang): string {
   const m = location.match(/^(냉장고|냉동고|싱크대|조리대|선반|창고|워머|보온밥솥|오븐|튀김기)\s*(?:(\d+)\s*(층|번|칸))?/);
-  if (!m) return translateFreeText(location, lang);
-  const base = lex(lang, STORAGE_LEX[m[1]], m[1]);
-  if (!m[2]) return base;
-  return lang === "vi" ? `${base} ngăn ${m[2]}` : `${base}第${m[2]}层`;
+  if (m) {
+    const base = lex(lang, STORAGE_LEX[m[1]], m[1]);
+    if (!m[2]) return base;
+    return lang === "vi" ? `${base} ngăn ${m[2]}` : `${base}第${m[2]}层`;
+  }
+  // English source location: "fridge shelf 2" / "freezer shelf 1" / "sink"
+  const mEn = location.match(/^(fridge|freezer|sink|counter|shelf|storage|warmer|oven|fryer)(?:\s+shelf\s+(\d+))?/);
+  if (mEn) {
+    const base = lex(lang, STORAGE_LEX[mEn[1]], mEn[1]);
+    if (!mEn[2]) return base;
+    return lang === "vi" ? `${base} ngăn ${mEn[2]}` : `${base}第${mEn[2]}层`;
+  }
+  return translateFreeText(location, lang);
 }
 
 export const UI_TEXT: Record<WorkerLang, Record<string, string>> = {
@@ -233,11 +328,28 @@ export const UI_TEXT: Record<WorkerLang, Record<string, string>> = {
 };
 
 export const DEMO_WORKERS: Record<WorkerLang, string> = {
-  vi: "Nguyễn Văn A (가상)",
-  zh: "王伟 (가상)",
+  vi: "Nguyễn Văn A (demo)",
+  zh: "王伟 (demo)",
 };
 
 export const QUICK_QUESTIONS: Record<WorkerLang, string[]> = {
   vi: ["Hành tây cắt dày bao nhiêu?", "Tôi có thể rửa tay ở đâu?", "Bao giờ thì xong?", "Có được cho thêm đường không?"],
   zh: ["洋葱要切多厚？", "洗手在哪里？", "几点前要完成？", "可以加糖吗？"],
 };
+
+// ---- English unit names (for English-source tasks' canonical text) ----
+const EN_UNIT_WORD: Record<string, [string, string]> = {
+  box: ["box", "boxes"], bag: ["bag", "bags"], pot: ["pot", "pots"], serving: ["serving", "servings"],
+  piece: ["piece", "pieces"], tray: ["tray", "trays"], pack: ["pack", "packs"], cup: ["cup", "cups"],
+  spoon: ["spoon", "spoons"], pinch: ["pinch", "pinches"], handful: ["handful", "handfuls"], bunch: ["bunch", "bunches"],
+  bottle: ["bottle", "bottles"], can: ["can", "cans"], tub: ["tub", "tubs"], case: ["case", "cases"],
+  plate: ["plate", "plates"], pan: ["pan", "pans"], bowl: ["bowl", "bowls"],
+  kg: ["kg", "kg"], g: ["g", "g"], ml: ["ml", "ml"], L: ["L", "L"],
+};
+
+export function enUnitWord(unit: string | null | undefined, n = 1): string {
+  if (!unit) return "";
+  const pair = EN_UNIT_WORD[unit];
+  if (!pair) return unit;
+  return n === 1 ? pair[0] : pair[1];
+}

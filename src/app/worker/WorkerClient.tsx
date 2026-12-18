@@ -428,9 +428,11 @@ function WorkerTask(props: {
                   EN: {enSafetyGloss(task, s.id) || translateServerKo(s.source_ko)}
                 </div>
               )}
-              <div className="mt-1 text-xs text-muted">
-                {wt.originalKo}: “{s.source_ko}”
-              </div>
+              {!en && (
+                <div className="mt-1 text-xs text-muted">
+                  {wt.originalKo}: “{s.source_ko}”
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -517,13 +519,15 @@ function WorkerTask(props: {
                     </span>
                   )}
                   {st.note_text && <span className="mt-1.5 block text-[0.95rem] font-semibold text-ink">→ {st.note_text}</span>}
-                  <span className="mt-1.5 block text-[0.78rem] text-muted">
-                    {wt.originalKo}: {st.source_ko}
-                  </span>
+                  {!en && (
+                    <span className="mt-1.5 block text-[0.78rem] text-muted">
+                      {wt.originalKo}: {st.source_ko}
+                    </span>
+                  )}
                 </span>
                 {done && mark && (
                   <span className="self-center text-[0.72rem] text-muted text-right shrink-0">
-                    ✓ {new Date(mark.at).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false })}
+                    ✓ {new Date(mark.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false })}
                   </span>
                 )}
               </button>
@@ -591,7 +595,7 @@ function WorkerTask(props: {
                     </li>
                   ))}
                 </ul>
-                <div className="mt-2 text-xs text-muted">KO: {quizResult.corrections.map((c) => c.explain_ko).join(" / ")}</div>
+                {!en && <div className="mt-2 text-xs text-muted">KO: {quizResult.corrections.map((c) => c.explain_ko).join(" / ")}</div>}
                 <button type="button" className="btn btn-dark mt-3 w-full" onClick={props.retryReadback}>
                   ↻ {wt.retry}
                   {en && <span className="text-[0.74rem] font-semibold opacity-80"> · {uiT("worker.gRetry")}</span>}
@@ -613,7 +617,7 @@ function WorkerTask(props: {
                           EN: {translateServerKo(q.prompt_ko)}
                         </div>
                       )}
-                      <div className="mt-1 text-[0.72rem] text-muted">KO: {q.prompt_ko}</div>
+                      {!en && <div className="mt-1 text-[0.72rem] text-muted">KO: {q.prompt_ko}</div>}
                       <div className="mt-2 grid gap-1.5">
                         {q.options.map((o) => {
                           const selected = props.selections[q.id] === o.id;
@@ -724,7 +728,7 @@ function WorkerTask(props: {
                         <b>EN:</b> {tr(q.answer_ko ?? "")}
                       </div>
                     )}
-                    <div className="text-[0.72rem] text-muted mt-0.5">KO: {q.answer_ko}</div>
+                    {!en && <div className="text-[0.72rem] text-muted mt-0.5">KO: {q.answer_ko}</div>}
                   </div>
                 ) : (
                   <div className="mt-1 text-[0.8rem] text-warn font-bold">

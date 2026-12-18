@@ -1,5 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { buildSeedState } from "./seed";
+import { isKoreanText } from "./parser-en";
+import type { SourceLang } from "./demo-data";
 import {
   STATE_VERSION,
   type AppState,
@@ -563,12 +565,12 @@ export async function amplifyEnsureStore(name = "KitchenBridge Demo Kitchen"): P
 }
 
 /** Explicit seed/reset in Amplify mode: delete the store's tasks/units, then re-seed the Demo Kitchen. */
-export async function amplifySeedDemo(resetCount = 1): Promise<AppState> {
+export async function amplifySeedDemo(resetCount = 1, lang: SourceLang = "en"): Promise<AppState> {
   const store = await amplifyEnsureStore();
   const storeId = store.id;
   await rest(`tasks?store_id=eq.${storeId}`, { method: "DELETE", prefer: "return=minimal" });
   await rest(`unit_dicts?store_id=eq.${storeId}`, { method: "DELETE", prefer: "return=minimal" });
-  const seeded = await buildSeedState(resetCount);
+  const seeded = await buildSeedState(resetCount, lang);
   seeded.store = { id: storeId, name: store.name, demo: true };
   await amplifySaveState(seeded);
   return seeded;
@@ -614,7 +616,7 @@ export async function amplifySaveState(state: AppState): Promise<void> {
         id: t.id,
         store_id: storeId,
         source_text: t.source_text,
-        source_lang: "ko",
+        source_lang: isKoreanText(t.source_text) ? "ko" : "en",
         status: t.status,
         scenario_key: t.scenario_key,
         structured: { instruction: t.structured },

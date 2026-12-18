@@ -40,6 +40,7 @@ function UiLangSwitch() {
         onClick={() => setLang("ko")}
         aria-pressed={lang === "ko"}
         data-testid="ui-lang-ko"
+        lang="ko"
         className={`${base} ${lang === "ko" ? "bg-[#1b1a17] text-white" : "text-muted hover:text-ink"}`}
       >
         한국어

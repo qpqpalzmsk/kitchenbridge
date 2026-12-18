@@ -5,7 +5,9 @@ import { useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { CheckIcon, LockIcon, QuestionIcon, WarningIcon } from "@/components/Icons";
 import { apiGet, apiSend, fmtDateTime, fmtTime, statusChipClass, type StateResponse } from "@/lib/client";
-import { COMPLETED_SAMPLE, DEMO_SCENARIOS } from "@/lib/demo-data";
+import { COMPLETED_SAMPLE, DEMO_SCENARIOS, scenarioPresets, scenarioQuickAnswers } from "@/lib/demo-data";
+
+const HAS_HANGUL = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3\ua960-\ua97f\ud7b0-\ud7ff\uffa0-\uffdc]/;
 import {
   STATUS_KEY,
   enAction,
@@ -151,7 +153,7 @@ function ManagerInner() {
     }
     setBusy("create");
     setError(null);
-    const sc = DEMO_SCENARIOS.find((s) => s.key === scenarioKey && s.source === src);
+    const sc = DEMO_SCENARIOS.find((s) => s.key === scenarioKey && (s.source === src || s.en.source_en === src));
     const res = await apiSend<{ task: TaskRecord }>("/api/tasks", "POST", {
       source_text: src,
       scenario_key: sc?.key ?? null,
@@ -249,12 +251,16 @@ function ManagerInner() {
   }
 
   function pickScenario(sc: (typeof DEMO_SCENARIOS)[number]) {
-    setText(sc.source);
+    setText(en ? sc.en.source_en : sc.source);
     setScenarioKey(sc.key);
     setError(null);
   }
 
-  const quickAnswers = scenario?.quick_answers ?? ["네, 그렇게 해 주세요", "18시 전까지 끝내 주세요"];
+  const quickAnswers = scenario
+    ? scenarioQuickAnswers(scenario, en ? "en" : "ko")
+    : en
+      ? ["Yes, please do that", "Finish before 18:00"]
+      : ["네, 그렇게 해 주세요", "18시 전까지 끝내 주세요"];
 
   return (
     <AppShell active="manager">
@@ -434,6 +440,10 @@ function TaskDetail(props: {
     ? scenario?.en.title ?? task.scenario_title ?? ""
     : task.scenario_title ?? "";
 
+  const sourceQuote =
+    en || !scenario || task.source_text !== scenario.en.source_en ? task.source_text : scenario.source;
+  const scenarioPresetsList = scenario ? scenarioPresets(scenario, en ? "en" : "ko") : [];
+
   return (
     <div className="space-y-4">
       {/* Header */}
@@ -455,9 +465,9 @@ function TaskDetail(props: {
           <p className="mt-1 text-[0.82rem] text-muted leading-snug">{scenario.en.subtitle}</p>
         )}
         <blockquote className="mt-3 rounded-xl bg-[#faf8f2] border border-line p-3.5 text-[0.95rem] leading-relaxed">
-          “{task.source_text}”
+          “{sourceQuote}”
         </blockquote>
-        {en && scenario && (
+        {!en && scenario && (
           <div className="mt-2 text-[0.82rem] text-muted leading-snug">
             <b className="text-ink">EN:</b> {scenario.en.source_summary}
           </div>
@@ -516,7 +526,7 @@ function TaskDetail(props: {
           </div>
           <div className="mt-3 space-y-3">
             {s.ambiguities.map((a) => {
-              const preset = scenario?.presets.find(
+              const preset = scenarioPresetsList.find(
                 (p) => a.term.includes(p.match) || p.match.includes(a.term) || a.question_ko.includes(p.match),
               );
               return (
@@ -528,7 +538,7 @@ function TaskDetail(props: {
                     <span className="chip bg-white border border-line text-warn">{t(AMB_KEY[a.kind])}</span>
                     <span className="font-bold text-[0.95rem]">{tr(a.question_ko)}</span>
                   </div>
-                  {en && <div className="mt-1 text-[0.72rem] text-muted">KO: {a.question_ko}</div>}
+                  {!en && <div className="mt-1 text-[0.72rem] text-muted">KO: {a.question_ko}</div>}
                   {a.resolved ? (
                     <div className="mt-2 text-[0.9rem] text-brand-dark font-bold">
                       {t("manager.confirmed", { resolution: tr(a.resolution_ko ?? "") })}
@@ -618,7 +628,7 @@ function TaskDetail(props: {
                     <span className="chip bg-danger text-white">{t(SAFETY_KEY[item.kind])}</span>
                     <span className="font-extrabold text-[0.95rem]">{tr(item.text_ko)}</span>
                   </div>
-                  {en && <div className="text-[0.72rem] text-muted mt-0.5">KO: {item.text_ko}</div>}
+                  {!en && <div className="text-[0.72rem] text-muted mt-0.5">KO: {item.text_ko}</div>}
                   <div className="text-[0.82rem] text-muted mt-1">{t("manager.source", { text: item.detail_ko })}</div>
                   <div className="text-[0.78rem] text-danger mt-0.5 font-bold">{t("manager.readbackRequired")}</div>
                 </div>
@@ -649,6 +659,7 @@ function TaskDetail(props: {
           <ol className="mt-3 space-y-3">
             {s.tasks.map((tItem, i) => {
               const titleEn = `${enAction(tItem.action_code, tItem.action_ko)} ${enItemName(tItem.item ?? "")}`.trim();
+              const titleShown = en ? (HAS_HANGUL.test(tItem.title_ko) ? titleEn || tItem.title_ko : tItem.title_ko) : tItem.title_ko;
               return (
                 <li key={tItem.id} className="rounded-xl border border-line bg-white p-4">
                   <div className="flex items-start gap-3">
@@ -657,9 +668,9 @@ function TaskDetail(props: {
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="font-extrabold text-[1.02rem] leading-snug">
-                        {en ? titleEn || tItem.title_ko : tItem.title_ko}
+                        {titleShown}
                       </div>
-                      {en && <div className="text-[0.74rem] text-muted">KO: {tItem.title_ko}</div>}
+                      {!en && <div className="text-[0.74rem] text-muted">KO: {tItem.title_ko}</div>}
                       <div className="mt-2 grid sm:grid-cols-2 gap-x-5 gap-y-1.5 text-[0.86rem]">
                         <Fact
                           label={t("manager.factItem")}
@@ -784,7 +795,7 @@ function TaskDetail(props: {
                         {en && (
                           <div className="text-[0.75rem] font-semibold text-ink/80">EN: {enStepGloss(task, st.task_id)}</div>
                         )}
-                        <div className="text-[0.72rem] text-muted">KO: {st.source_ko}</div>
+                        {!en && <div className="text-[0.72rem] text-muted">KO: {st.source_ko}</div>}
                       </li>
                     ))}
                   </ol>
@@ -995,7 +1006,7 @@ function TaskDetail(props: {
                   </div>
                   <div className="mt-1.5 text-[0.85rem] text-muted">{t("manager.original", { text: q.text_orig })}</div>
                   <div className="mt-1 text-[1.02rem] font-extrabold">→ {q.text_ko}</div>
-                  {en && <div className="text-[0.78rem] text-muted">EN: {tr(q.text_ko)}</div>}
+                  {en && HAS_HANGUL.test(q.text_ko) && <div className="text-[0.78rem] text-muted">EN: {tr(q.text_ko)}</div>}
                   {q.status === "answered" ? (
                     <div className="mt-2 rounded-lg bg-brand-soft border border-[#a9d6bd] p-2.5 text-[0.88rem]">
                       <div className="font-bold text-brand-dark">{t("manager.myAnswer", { a: q.answer_ko ?? "" })}</div>
@@ -1016,7 +1027,7 @@ function TaskDetail(props: {
                             }}
                           >
                             <span>{qa}</span>
-                            {en && <span className="text-[0.65rem] font-medium opacity-70">{tr(qa)}</span>}
+                            {en && HAS_HANGUL.test(qa) && <span className="text-[0.65rem] font-medium opacity-70">{tr(qa)}</span>}
                           </button>
                         ))}
                       </div>

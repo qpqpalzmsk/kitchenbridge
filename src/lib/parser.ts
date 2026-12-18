@@ -1,4 +1,5 @@
-import { ITEM_LEX } from "./lexicon";
+import { ITEM_LEX, enUnitWord } from "./lexicon";
+import { extractNumbersEn, isKoreanText, parseInstructionEn, recomputeConflictsEn } from "./parser-en";
 import {
   AmbiguitySchema,
   DeadlineSchema,
@@ -236,6 +237,8 @@ export function extractNumbers(text: string): string[] {
     );
     if (re.test(text)) out.add(String(v));
   }
+  // English source: number words before a unit ("two boxes" → 2) and clock hours ("6 o'clock" → 6 & 18).
+  for (const n of extractNumbersEn(text)) out.add(n);
   return [...out];
 }
 
@@ -554,6 +557,16 @@ export function parseInstruction(
   unitDict: UnitDictEntry[] = [],
   opts: ParseOptions = {},
 ): StructuredInstruction {
+  // Language dispatch: Hangul present → Korean parser (unchanged); otherwise → English parser.
+  if (!isKoreanText(sourceText)) return parseInstructionEn(sourceText, unitDict, opts);
+  return parseInstructionKo(sourceText, unitDict, opts);
+}
+
+function parseInstructionKo(
+  sourceText: string,
+  unitDict: UnitDictEntry[] = [],
+  opts: ParseOptions = {},
+): StructuredInstruction {
   const source = sourceText.replace(/\r\n/g, "\n").trim();
   const safety = detectSafety(source);
   const clauses = preprocessClauses(splitRawClauses(source));
@@ -846,6 +859,7 @@ export function parseInstruction(
 
 /** Recompute safety conflicts (allergy warning + task that uses the same ingredient). */
 export function recomputeConflicts(structured: StructuredInstruction): StructuredInstruction {
+  if (!isKoreanText(structured.source_text)) return recomputeConflictsEn(structured);
   const conflicts: SafetyConflict[] = [];
   for (const s of structured.safety) {
     if (s.kind !== "allergy" || !s.allergen) continue;
@@ -886,7 +900,9 @@ export function applyUnitDictToQuantity(
     normalized: {
       value: Math.round(quantity.value * entry.per_unit * 1000) / 1000,
       unit: entry.base_unit,
-      note: `1${entry.term} = ${entry.per_unit}${entry.base_unit}`,
+      note: /^[A-Za-z]/.test(entry.term)
+        ? `1 ${entry.term} = ${entry.per_unit} ${enUnitWord(entry.base_unit, entry.per_unit)}`
+        : `1${entry.term} = ${entry.per_unit}${entry.base_unit}`,
     },
   };
 }

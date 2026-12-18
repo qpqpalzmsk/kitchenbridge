@@ -176,9 +176,9 @@ export default function HomePage() {
                 <div className="font-extrabold text-[1.05rem] leading-snug">{en ? sc.en.title : sc.title}</div>
                 <p className="text-[0.86rem] text-muted leading-snug">{en ? sc.en.subtitle : sc.subtitle}</p>
                 <blockquote className="mt-1 text-[0.86rem] bg-[#faf8f2] border border-line rounded-xl p-3 leading-relaxed">
-                  “{sc.source}”
+                  “{en ? sc.en.source_en : sc.source}”
                 </blockquote>
-                {en && (
+                {!en && (
                   <div className="text-[0.8rem] text-muted leading-snug">
                     <span className="font-bold text-ink">{t("home.meaningLabel")}:</span> {sc.en.source_summary}
                   </div>

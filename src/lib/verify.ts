@@ -1,4 +1,5 @@
 import { translateItem } from "./lexicon";
+import { isKoreanText } from "./parser-en";
 import type { StructuredInstruction, Translation, VerifyCheck, VerifyResult } from "./schema";
 
 // ---------------------------------------------------------------------------
@@ -14,6 +15,7 @@ export function verifyTranslation(
 ): VerifyResult {
   const checks: VerifyCheck[] = [];
   const issues: string[] = [];
+  const en = !isKoreanText(structured.source_text);
 
   // Token-boundary match: expecting "2" must NOT be satisfied by "12" or "20".
   const hasNumberToken = (text: string, num: string): boolean => {
@@ -22,13 +24,13 @@ export function verifyTranslation(
   };
 
   if (translation.steps.length !== structured.tasks.length) {
-    issues.push(`단계 수 불일치 (${structured.tasks.length} → ${translation.steps.length})`);
+    issues.push(en ? `step count mismatch (${structured.tasks.length} → ${translation.steps.length})` : `단계 수 불일치 (${structured.tasks.length} → ${translation.steps.length})`);
   }
 
   for (const task of structured.tasks) {
     const step = translation.steps.find((s) => s.task_id === task.id);
     if (!step) {
-      issues.push(`작업 누락: ${task.title_ko}`);
+      issues.push(en ? `missing task: ${task.title_ko}` : `작업 누락: ${task.title_ko}`);
       continue;
     }
 
@@ -42,7 +44,7 @@ export function verifyTranslation(
         found,
         ok,
       });
-      if (!ok) issues.push(`수량 불일치: ${task.title_ko}`);
+      if (!ok) issues.push(en ? `quantity mismatch: ${task.title_ko}` : `수량 불일치: ${task.title_ko}`);
 
       if (task.quantity.normalized && task.quantity.normalized.note) {
         const normExpected = String(task.quantity.normalized.value);
@@ -53,7 +55,7 @@ export function verifyTranslation(
           found,
           ok: ok2,
         });
-        if (!ok2) issues.push(`단위 변환 불일치: ${task.title_ko}`);
+        if (!ok2) issues.push(en ? `unit conversion mismatch: ${task.title_ko}` : `단위 변환 불일치: ${task.title_ko}`);
       }
     }
 
@@ -61,7 +63,7 @@ export function verifyTranslation(
       const found = step.deadline_text ?? "";
       const ok = hasNumberToken(found, task.deadline.time);
       checks.push({ item: `deadline:${task.id}`, expected: task.deadline.time, found, ok });
-      if (!ok) issues.push(`시간 불일치: ${task.title_ko}`);
+      if (!ok) issues.push(en ? `time mismatch: ${task.title_ko}` : `시간 불일치: ${task.title_ko}`);
     }
 
     if (task.location) {
@@ -70,7 +72,7 @@ export function verifyTranslation(
         const found = step.location_text ?? "";
         const ok = hasNumberToken(found, num);
         checks.push({ item: `location:${task.id}`, expected: num, found, ok });
-        if (!ok) issues.push(`장소 불일치: ${task.title_ko}`);
+        if (!ok) issues.push(en ? `location mismatch: ${task.title_ko}` : `장소 불일치: ${task.title_ko}`);
       }
     }
 
@@ -78,14 +80,14 @@ export function verifyTranslation(
       const itemTr = translateItem(task.item, translation.lang) ?? task.item;
       const ok = step.title.includes(itemTr) || step.source_ko.includes(task.item);
       checks.push({ item: `item:${task.id}`, expected: itemTr, found: step.title, ok });
-      if (!ok) issues.push(`품목 불일치: ${task.title_ko}`);
+      if (!ok) issues.push(en ? `item mismatch: ${task.title_ko}` : `품목 불일치: ${task.title_ko}`);
     }
   }
 
   for (const safety of structured.safety) {
     const tr = translation.safety.find((s) => s.id === safety.id);
     if (!tr) {
-      issues.push(`안전 항목 누락: ${safety.text_ko}`);
+      issues.push(en ? `missing safety item: ${safety.text_ko}` : `안전 항목 누락: ${safety.text_ko}`);
       continue;
     }
     if (safety.kind === "allergy" && safety.allergen) {
@@ -95,11 +97,11 @@ export function verifyTranslation(
       const prohibition = translation.lang === "vi" ? /KHÔNG/i.test(tr.text) : /禁止/.test(tr.text);
       const ok = (tr.text.includes(expected) || tr.badge.includes(expected)) && prohibition;
       checks.push({ item: `allergen:${safety.id}`, expected, found: tr.text, ok });
-      if (!ok) issues.push(`알레르기 번역 불일치: ${safety.allergen}`);
+      if (!ok) issues.push(en ? `allergen translation mismatch: ${safety.allergen}` : `알레르기 번역 불일치: ${safety.allergen}`);
     } else {
       const ok = tr.text.length > 0 && tr.badge.length > 0;
       checks.push({ item: `safety:${safety.id}`, expected: safety.kind, found: tr.badge, ok });
-      if (!ok) issues.push(`안전 항목 번역 불일치: ${safety.text_ko}`);
+      if (!ok) issues.push(en ? `safety item translation mismatch: ${safety.text_ko}` : `안전 항목 번역 불일치: ${safety.text_ko}`);
     }
   }
 

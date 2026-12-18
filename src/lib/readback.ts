@@ -1,4 +1,5 @@
-import { ACTION_LEX, lex, translateItem, translateUnit } from "./lexicon";
+import { ACTION_LEX, enUnitWord, lex, translateItem, translateUnit } from "./lexicon";
+import { isKoreanText } from "./parser-en";
 import {
   formatDeadline,
   formatQuantity,
@@ -69,6 +70,7 @@ function quantityQuestion(
   lang: WorkerLang,
   qIndex: number,
   id: string,
+  en = false,
 ): ReadbackQuestion | null {
   const q = task.quantity;
   if (!q || q.value === null || !q.unit) return null;
@@ -81,10 +83,16 @@ function quantityQuestion(
     lang === "vi"
       ? `${itemTr ?? "Mục này"} — bao nhiêu ${unitTr}?`
       : `${itemTr ?? "这一项"}要多少${unitTr}？`;
-  const prompt_ko = `‘${task.item ?? task.action_ko}’은(는) 몇 ${q.unit}인가요?`;
+  const prompt_ko = en
+    ? `How many ${enUnitWord(q.unit, q.value)} of ‘${task.item ?? task.action_ko}’?`
+    : `‘${task.item ?? task.action_ko}’은(는) 몇 ${q.unit}인가요?`;
   const explain = `${itemTr ? `${itemTr}: ` : ""}${quantityExplain(q, lang)}`;
-  const qtyKo = `${q.value}${q.unit}${q.normalized?.note ? ` (${q.normalized.note}, 총 ${q.normalized.value}${q.normalized.unit})` : ""}`;
-  const explain_ko = `${task.item ?? task.action_ko}: ${qtyKo}입니다.`;
+  const qtyKo = en
+    ? `${q.value} ${enUnitWord(q.unit, q.value)}${q.normalized?.note ? ` (${q.normalized.note}, total ${q.normalized.value} ${enUnitWord(q.normalized.unit, q.normalized.value)})` : ""}`
+    : `${q.value}${q.unit}${q.normalized?.note ? ` (${q.normalized.note}, 총 ${q.normalized.value}${q.normalized.unit})` : ""}`;
+  const explain_ko = en
+    ? `${task.item ?? task.action_ko}: ${qtyKo}.`
+    : `${task.item ?? task.action_ko}: ${qtyKo}입니다.`;
 
   return {
     id,
@@ -107,7 +115,7 @@ function flipHour(time: string): string {
   return `${String(alt).padStart(2, "0")}:${mStr ?? "00"}`;
 }
 
-function deadlineQuestion(task: TaskItem, lang: WorkerLang, qIndex: number, id: string): ReadbackQuestion | null {
+function deadlineQuestion(task: TaskItem, lang: WorkerLang, qIndex: number, id: string, en = false): ReadbackQuestion | null {
   const d = task.deadline;
   if (!d || !d.time) return null;
   const correctLabel = formatDeadline(d, lang)!;
@@ -118,9 +126,9 @@ function deadlineQuestion(task: TaskItem, lang: WorkerLang, qIndex: number, id: 
   const { options, correct } = buildOptions(correctLabel, [altLabel, thirdLabel], qIndex);
 
   const prompt = lang === "vi" ? "Phải xong trước mấy giờ?" : "要在几点前完成？";
-  const prompt_ko = "몇 시 전까지 끝내야 하나요?";
+  const prompt_ko = en ? "By what time must this be finished?" : "몇 시 전까지 끝내야 하나요?";
   const explain = lang === "vi" ? `Hạn chót: ${correctLabel}.` : `截止时间：${correctLabel}。`;
-  const explain_ko = `기한은 ${d.time}까지입니다.`;
+  const explain_ko = en ? `The deadline is ${d.time}.` : `기한은 ${d.time}까지입니다.`;
 
   return {
     id,
@@ -142,6 +150,7 @@ function safetyQuestion(
   lang: WorkerLang,
   qIndex: number,
   id: string,
+  en = false,
 ): ReadbackQuestion | null {
   const s = structured.safety.find((x) => x.id === safetyId);
   if (!s) return null;
@@ -153,14 +162,16 @@ function safetyQuestion(
     const wrong: string[] = [];
     for (const t of structured.tasks) {
       const it = t.item ? translateItem(t.item, lang) : null;
-      if (it && it !== correctLabel && !wrong.includes(it)) wrong.push(it);
+      if (it && it !== correctLabel && !wrong.includes(it) && structured.tasks.indexOf(t) >= 0) wrong.push(it);
     }
     for (const w of pool) {
       const it = translateItem(w, lang) ?? w;
       if (it !== correctLabel && !wrong.includes(it)) wrong.push(it);
       if (wrong.length >= 2) break;
     }
-    const { options, correct } = buildOptions(correctLabel, wrong, qIndex);
+    // English-source tasks: the task items are already the allergen candidate — keep two distractors from the pool
+    const distractors = wrong.slice(0, 2);
+    const { options, correct } = buildOptions(correctLabel, distractors, qIndex);
     return {
       id,
       fact: "safety",
@@ -169,14 +180,18 @@ function safetyQuestion(
         lang === "vi"
           ? "Hôm nay tuyệt đối KHÔNG được dùng hoặc đưa ra nguyên liệu nào?"
           : "今天绝对禁止使用或出品哪种食材？",
-      prompt_ko: "오늘 절대 내보내면 안 되는 재료는 무엇인가요?",
+      prompt_ko: en
+        ? "Which ingredient must NEVER be served today?"
+        : "오늘 절대 내보내면 안 되는 재료는 무엇인가요?",
       options,
       correct,
       explain:
         lang === "vi"
           ? `Dị ứng ${correctLabel}: tuyệt đối KHÔNG dùng ${correctLabel}.`
           : `过敏：${correctLabel} — 绝对禁止使用${correctLabel}。`,
-      explain_ko: `${s.allergen} 알레르기: ${s.allergen} 들어간 재료는 절대 사용·출품 금지입니다.`,
+      explain_ko: en
+        ? `${s.allergen[0].toUpperCase()}${s.allergen.slice(1)} allergy: never use or serve any ingredient containing ${s.allergen}.`
+        : `${s.allergen} 알레르기: ${s.allergen} 들어간 재료는 절대 사용·출품 금지입니다.`,
       source_ko: s.detail_ko,
     };
   }
@@ -210,14 +225,20 @@ function safetyQuestion(
   };
   const p = prompts[s.kind] ?? {
     prompt: lang === "vi" ? "Hôm nay cần CHÚ Ý an toàn điều gì?" : "今天要注意哪项安全事项？",
-    prompt_ko: "오늘 꼭 주의해야 할 안전 항목은 무엇인가요?",
+    prompt_ko: en ? "Which safety item must you pay attention to today?" : "오늘 꼭 주의해야 할 안전 항목은 무엇인가요?",
+  };
+  const enPrompts: Record<string, string> = {
+    fire: "What should you watch out for with fire / gas?",
+    knife: "What should you watch out for when using a knife?",
+    hot: "What is the caution for hot items (burns)?",
+    hygiene: "What must you do for hygiene?",
   };
   return {
     id,
     fact: "safety",
     is_safety: true,
     prompt: p.prompt,
-    prompt_ko: p.prompt_ko,
+    prompt_ko: en ? enPrompts[s.kind] ?? p.prompt_ko : p.prompt_ko,
     options,
     correct,
     explain: tr.text,
@@ -226,7 +247,7 @@ function safetyQuestion(
   };
 }
 
-function actionQuestion(tasks: TaskItem[], lang: WorkerLang, qIndex: number, id: string): ReadbackQuestion | null {
+function actionQuestion(tasks: TaskItem[], lang: WorkerLang, qIndex: number, id: string, en = false): ReadbackQuestion | null {
   if (!tasks.length) return null;
   const labels = tasks.map((t) => translateTitle(t, lang));
   const wrong = labels.slice(1, 3);
@@ -243,7 +264,7 @@ function actionQuestion(tasks: TaskItem[], lang: WorkerLang, qIndex: number, id:
     fact: "action",
     is_safety: false,
     prompt: lang === "vi" ? "Việc cần làm là gì?" : "要做的工作是什么？",
-    prompt_ko: "가장 먼저 할 작업은 무엇인가요?",
+    prompt_ko: en ? "What is the task to do first?" : "가장 먼저 할 작업은 무엇인가요?",
     options,
     correct,
     explain: labels[0],
@@ -253,6 +274,7 @@ function actionQuestion(tasks: TaskItem[], lang: WorkerLang, qIndex: number, id:
 }
 
 export function generateReadback(structured: StructuredInstruction, lang: WorkerLang): ReadbackQuestion[] {
+  const en = !isKoreanText(structured.source_text);
   const questions: ReadbackQuestion[] = [];
   let idx = 0;
   let n = 0;
@@ -260,38 +282,38 @@ export function generateReadback(structured: StructuredInstruction, lang: Worker
 
   // 1) Safety items are mandatory read-back → come first.
   for (const s of structured.safety.slice(0, 2)) {
-    const q = safetyQuestion(structured, s.id, lang, idx++, nextId());
+    const q = safetyQuestion(structured, s.id, lang, idx++, nextId(), en);
     if (q) questions.push(q);
   }
 
   // 2) Quantity from the first task that has one.
   const qtyTasks = structured.tasks.filter((t) => t.quantity && t.quantity.value !== null && t.quantity.unit);
   if (qtyTasks.length) {
-    const q = quantityQuestion(qtyTasks[0], lang, idx++, nextId());
+    const q = quantityQuestion(qtyTasks[0], lang, idx++, nextId(), en);
     if (q) questions.push(q);
   }
 
   // 3) Deadline from the first task that has a confirmed time.
   const deadlineTask = structured.tasks.find((t) => t.deadline?.time);
   if (deadlineTask && questions.length < 3) {
-    const q = deadlineQuestion(deadlineTask, lang, idx++, nextId());
+    const q = deadlineQuestion(deadlineTask, lang, idx++, nextId(), en);
     if (q) questions.push(q);
   }
 
   // 4) Fill up to at least 2 (and at most 3) questions.
   if (questions.length < 2 && qtyTasks.length > 1) {
-    const q = quantityQuestion(qtyTasks[1], lang, idx++, nextId());
+    const q = quantityQuestion(qtyTasks[1], lang, idx++, nextId(), en);
     if (q) questions.push(q);
   }
   if (questions.length < 2) {
-    const q = actionQuestion(structured.tasks, lang, idx++, nextId());
+    const q = actionQuestion(structured.tasks, lang, idx++, nextId(), en);
     if (q) questions.push(q);
   }
   if (questions.length < 3) {
     const alreadyQty = questions.filter((x) => x.fact === "quantity").length;
     const nextQty = qtyTasks[alreadyQty];
     if (nextQty) {
-      const q = quantityQuestion(nextQty, lang, idx++, nextId());
+      const q = quantityQuestion(nextQty, lang, idx++, nextId(), en);
       if (q) questions.push(q);
     }
   }

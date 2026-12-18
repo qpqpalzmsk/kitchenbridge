@@ -8,10 +8,10 @@ import { apiGet, apiSend, statusChipClass, type StateResponse } from "@/lib/clie
 import {
   DEMO_SCENARIOS,
   HALLUCINATION_DEMO,
-  HALLUCINATION_DEMO_CANDIDATE,
-  HALLUCINATION_DEMO_SOURCE,
   getScenario,
+  scenarioPresets,
 } from "@/lib/demo-data";
+import { DEMO_WORKERS } from "@/lib/lexicon";
 import {
   STATUS_KEY,
   enGuardFieldLabel,
@@ -52,19 +52,6 @@ const STEP_ITEMS: { key: DemoStep[]; n: string; labelKey: StrKey }[] = [
   { key: ["question", "answered", "done"], n: "5", labelKey: "demo.step5" },
 ];
 
-const CLEAN_CANDIDATE = {
-  tasks: [
-    {
-      title_ko: "김치찌개 한 솥 끓이기",
-      item: "김치찌개",
-      action_ko: "끓이기",
-      quantity: { raw: "한 솥", value: 1, unit: "솥" },
-      deadline: { raw: "6시 전", time: null },
-      location: null,
-    },
-  ],
-};
-
 export default function DemoPage() {
   const { lang: uiLang, t, tr } = useUi();
   const en = uiLang === "en";
@@ -90,6 +77,7 @@ export default function DemoPage() {
   } | null>(null);
   const [guardBusy, setGuardBusy] = useState(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const trErr = (e: string) => (en ? translateServerKo(e) : e);
 
   const load = useCallback(async () => {
     const res = await apiGet<StateResponse>("/api/state");
@@ -135,7 +123,9 @@ export default function DemoPage() {
     setSelections({});
     setDetectedMs(null);
     setElapsedMs(0);
-    const res = await apiSend<{ state: StateResponse["state"]; summary: StateResponse["summary"] }>("/api/demo/reset", "POST");
+    const res = await apiSend<{ state: StateResponse["state"]; summary: StateResponse["summary"] }>("/api/demo/reset", "POST", {
+      lang: en ? "en" : "ko",
+    });
     setBusy(null);
     if (res.ok && res.state) {
       const fresh = await apiGet<StateResponse>("/api/state");
@@ -151,19 +141,20 @@ export default function DemoPage() {
       setStartedAt(Date.now());
       setElapsedMs(0);
     } else {
-      setError(res.error ?? (en ? "Could not start the demo." : "데모를 시작하지 못했습니다."));
+      setError(res.error ? trErr(res.error) : en ? "Could not start the demo." : "데모를 시작하지 못했습니다.");
     }
   }
 
   async function clarifyAndSend() {
     if (!task) return;
     const sc = getScenario("onion-kimchi");
+    const presets = sc ? scenarioPresets(sc, en ? "en" : "ko") : [];
     setBusy("clarify");
     setError(null);
     let current = task;
     try {
       for (const amb of current.structured.ambiguities.filter((a) => !a.resolved)) {
-        const preset = sc?.presets.find(
+        const preset = presets.find(
           (p) => amb.term.includes(p.match) || p.match.includes(amb.term) || amb.question_ko.includes(p.match),
         );
         const answer = preset?.answer ?? amb.suggestions[0] ?? "";
@@ -186,7 +177,7 @@ export default function DemoPage() {
       setQuizResult(null);
       setStep("quiz");
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(trErr(e instanceof Error ? e.message : String(e)));
     } finally {
       setBusy(null);
     }
@@ -204,7 +195,7 @@ export default function DemoPage() {
       lang,
       mode: "wrong_first",
       worker_id: lang === "vi" ? "demo-vi" : "demo-zh",
-      member_name: lang === "vi" ? "Nguyễn Văn A (가상)" : "王伟 (가상)",
+      member_name: DEMO_WORKERS[lang],
     });
     setBusy(null);
     if (res.ok && res.task && res.result) {
@@ -221,7 +212,7 @@ export default function DemoPage() {
         setSelections({});
         setStep("wrong");
       }
-    } else setError(res.error ?? "readback failed");
+    } else setError(res.error ? trErr(res.error) : "readback failed");
   }
 
   async function submitCorrect() {
@@ -232,7 +223,7 @@ export default function DemoPage() {
       lang,
       mode: "correct",
       worker_id: lang === "vi" ? "demo-vi" : "demo-zh",
-      member_name: lang === "vi" ? "Nguyễn Văn A (가상)" : "王伟 (가상)",
+      member_name: DEMO_WORKERS[lang],
     });
     setBusy(null);
     if (res.ok && res.task && res.result) {
@@ -240,7 +231,7 @@ export default function DemoPage() {
       setQuizResult(res.result);
       setSelections({});
       if (res.result.passed) setStep("passed");
-    } else setError(res.error ?? "readback failed");
+    } else setError(res.error ? trErr(res.error) : "readback failed");
   }
 
   async function askFromWorker() {
@@ -250,14 +241,14 @@ export default function DemoPage() {
     const res = await apiSend<{ task: TaskRecord }>(`/api/tasks/${task.id}/questions`, "POST", {
       lang,
       text_orig: lang === "vi" ? "Hành tây cắt dày bao nhiêu?" : "洋葱要切多厚？",
-      member_name: lang === "vi" ? "Nguyễn Văn A (가상)" : "王伟 (가상)",
+      member_name: DEMO_WORKERS[lang],
       worker_id: lang === "vi" ? "demo-vi" : "demo-zh",
     });
     setBusy(null);
     if (res.ok && res.task) {
       replaceTask(res.task);
       setStep("question");
-    } else setError(res.error ?? "question failed");
+    } else setError(res.error ? trErr(res.error) : "question failed");
   }
 
   async function answerFromManager() {
@@ -268,13 +259,13 @@ export default function DemoPage() {
     setError(null);
     const res = await apiSend<{ task: TaskRecord }>(`/api/tasks/${task.id}/questions`, "PATCH", {
       question_id: q.id,
-      answer_ko: "양파는 5mm 정도로 썰어 주세요",
+      answer_ko: en ? "Slice the onions about 5 mm thick" : "양파는 5mm 정도로 썰어 주세요",
     });
     setBusy(null);
     if (res.ok && res.task) {
       replaceTask(res.task);
       setStep("answered");
-    } else setError(res.error ?? "answer failed");
+    } else setError(res.error ? trErr(res.error) : "answer failed");
   }
 
   async function runGuard(clean: boolean) {
@@ -287,8 +278,8 @@ export default function DemoPage() {
       diff?: GroundingField[];
       summary?: { fields: number; blocked_fields: number; tasks: number };
     }>("/api/ai/guard", "POST", {
-      source_text: HALLUCINATION_DEMO_SOURCE,
-      candidate: clean ? CLEAN_CANDIDATE : HALLUCINATION_DEMO_CANDIDATE,
+      source_text: guardSource,
+      candidate: clean ? guardCleanCandidate : guardCandidate,
     });
     setGuardBusy(false);
     if (res.ok) {
@@ -301,13 +292,13 @@ export default function DemoPage() {
         summary: res.summary,
       });
     } else {
-      setError(res.error ?? "guard failed");
+      setError(res.error ? trErr(res.error) : "guard failed");
     }
   }
 
   async function resetAll() {
     setBusy("reset");
-    const res = await apiSend<{ state?: unknown }>("/api/demo/reset", "POST");
+    const res = await apiSend<{ state?: unknown }>("/api/demo/reset", "POST", { lang: en ? "en" : "ko" });
     setBusy(null);
     if (res.ok) {
       await load();
@@ -321,6 +312,9 @@ export default function DemoPage() {
     }
   }
 
+  const guardSource = en ? HALLUCINATION_DEMO.en.source : HALLUCINATION_DEMO.source;
+  const guardCandidate = en ? HALLUCINATION_DEMO.en.candidate : HALLUCINATION_DEMO.candidate;
+  const guardCleanCandidate = en ? HALLUCINATION_DEMO.en.clean_candidate : HALLUCINATION_DEMO.clean_candidate;
   const elapsedSec = (elapsedMs / 1000).toFixed(1);
   const detectedSec = detectedMs !== null ? (detectedMs / 1000).toFixed(1) : null;
 
@@ -329,6 +323,12 @@ export default function DemoPage() {
   const latestQuestion = task?.questions[task.questions.length - 1] ?? null;
 
   const scenarioKo = getScenario("onion-kimchi");
+  const sourceQuote = (task: TaskRecord) =>
+    en || !scenarioKo || task.scenario_key !== "onion-kimchi"
+      ? task.source_text
+      : task.source_text === scenarioKo.en.source_en
+        ? scenarioKo.source
+        : task.source_text;
 
   return (
     <AppShell active="demo">
@@ -431,13 +431,8 @@ export default function DemoPage() {
                   <span className={`chip ${statusChipClass(task.status)}`}>{t(STATUS_KEY[task.status])}</span>
                 </div>
                 <blockquote className="mt-2 rounded-xl bg-white border border-line p-3 text-[0.85rem] leading-relaxed">
-                  “{task.source_text}”
+                  “{sourceQuote(task)}”
                 </blockquote>
-                {en && scenarioKo && task.scenario_key === "onion-kimchi" && (
-                  <div className="mt-1.5 text-[0.78rem] text-muted leading-snug">
-                    <b className="text-ink">EN:</b> {scenarioKo.en.source_summary}
-                  </div>
-                )}
 
                 {/* Clarifications */}
                 <div className="mt-3 space-y-2">
@@ -452,7 +447,7 @@ export default function DemoPage() {
                         <span className="shrink-0 mt-0.5">{a.resolved ? "✅" : "❓"}</span>
                         <div>
                           <div className="font-bold">{tr(a.question_ko)}</div>
-                          {en && <div className="text-[0.72rem] text-muted mt-0.5">KO: {a.question_ko}</div>}
+                          {!en && <div className="text-[0.72rem] text-muted mt-0.5">KO: {a.question_ko}</div>}
                           {a.resolved && (
                             <div className="text-brand-dark font-extrabold mt-0.5">
                               → {tr(a.resolution_ko ?? "")}
@@ -582,7 +577,7 @@ export default function DemoPage() {
                                 EN: {enStepGloss(task, st.task_id)}
                               </div>
                             )}
-                            <div className="mt-1 text-[0.72rem] text-muted">KO: {st.source_ko}</div>
+                            {!en && <div className="mt-1 text-[0.72rem] text-muted">KO: {st.source_ko}</div>}
                           </li>
                         );
                       })}
@@ -665,7 +660,7 @@ export default function DemoPage() {
                                     {t("demo.correctAnswerEn", { label: enWorkerLabel(c.correct_label) })}
                                   </div>
                                 )}
-                                <div className="text-[0.7rem] text-muted">KO: {c.explain_ko}</div>
+                                {!en && <div className="text-[0.7rem] text-muted">KO: {c.explain_ko}</div>}
                               </div>
                             ))}
                           </div>
@@ -787,7 +782,7 @@ export default function DemoPage() {
                   <div className="font-extrabold leading-snug">{en ? sc.en.title : sc.title}</div>
                   <p className="text-[0.82rem] text-muted">{en ? sc.en.subtitle : sc.subtitle}</p>
                   <div className="rounded-xl bg-[#faf8f2] border border-line p-2.5 text-[0.82rem] space-y-1">
-                    {en && <div className="text-[0.74rem] text-muted">EN: {sc.en.source_summary}</div>}
+                    {!en && <div className="text-[0.74rem] text-muted">EN: {sc.en.source_summary}</div>}
                     {taskItem.gate.can_send ? (
                       <div className="text-brand-dark font-extrabold">{t("demo.readyAll")}</div>
                     ) : (
@@ -833,17 +828,17 @@ export default function DemoPage() {
             </div>
           </div>
           <div className="mt-4 grid md:grid-cols-2 gap-4">
-            <div>
+            <div className="min-w-0">
               <div className="text-xs font-bold text-muted mb-1.5">{t("demo.guardSourceLabel")}</div>
               <blockquote className="rounded-xl bg-[#faf8f2] border border-line p-3 text-[0.95rem]" data-testid="guard-source">
                 {(() => {
                   const hits = (guardResult?.diff ?? [])
                     .filter((f) => f.grounded && f.value && f.kind !== "title")
                     .map((f) => f.value)
-                    .filter((v) => v && HALLUCINATION_DEMO_SOURCE.includes(v));
-                  if (!hits.length) return <>“{HALLUCINATION_DEMO_SOURCE}”</>;
+                    .filter((v) => v && guardSource.includes(v));
+                  if (!hits.length) return <>“{guardSource}”</>;
                   const esc = hits.map((h) => h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-                  const parts = HALLUCINATION_DEMO_SOURCE.split(new RegExp(`(${esc})`, "g"));
+                  const parts = guardSource.split(new RegExp(`(${esc})`, "g"));
                   return (
                     <>
                       “
@@ -861,17 +856,17 @@ export default function DemoPage() {
                   );
                 })()}
               </blockquote>
-              {en && (
+              {!en && (
                 <div className="mt-1.5 text-[0.78rem] text-muted">
                   <b className="text-ink">EN:</b> {HALLUCINATION_DEMO.en.source_summary}
                 </div>
               )}
               <div className="text-xs font-bold text-muted mt-3 mb-1.5">{t("demo.guardDraftLabel")}</div>
-              <pre className="mono text-[0.72rem] leading-relaxed bg-[#1b1a17] text-[#e9e4d8] rounded-xl p-3 overflow-x-auto">
-{JSON.stringify(HALLUCINATION_DEMO_CANDIDATE, null, 1)}
+              <pre className="mono text-[0.72rem] leading-relaxed bg-[#1b1a17] text-[#e9e4d8] rounded-xl p-3 overflow-x-auto max-w-full">
+{JSON.stringify(guardCandidate, null, 1)}
               </pre>
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="text-xs font-bold text-muted mb-1.5">{t("demo.guardResultLabel")}</div>
               {!guardResult ? (
                 <div className="rounded-xl border border-dashed border-line p-5 text-sm text-muted">

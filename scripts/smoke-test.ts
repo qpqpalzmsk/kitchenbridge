@@ -4,7 +4,15 @@
  * readback (wrong → re-explain → pass) → checks → questions → guard.
  */
 import assert from "node:assert/strict";
-import { COMPLETED_SAMPLE, DEMO_SCENARIOS, HALLUCINATION_DEMO, getScenario } from "../src/lib/demo-data";
+import {
+  COMPLETED_SAMPLE,
+  DEMO_SCENARIOS,
+  HALLUCINATION_DEMO,
+  getScenario,
+  scenarioParseOptions,
+  scenarioPresets,
+  scenarioSource,
+} from "../src/lib/demo-data";
 import { checkGrounding, groundingFields } from "../src/lib/guard";
 import { parseInstruction } from "../src/lib/parser";
 import {
@@ -634,6 +642,239 @@ async function main() {
       for (const k of Object.keys(process.env)) if (!(k in prev)) delete process.env[k];
       Object.assign(process.env, prev);
     }
+  });
+
+
+  // =========================================================================
+  // English mode (EN default) — English-source parser, pipeline, guard, seed
+  // =========================================================================
+
+  const HANGUL_ALL = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3\ua960-\ua97f\ud7b0-\ud7ff\uffa0-\uffdc]/;
+  function hangulStrings(value: unknown, path = "$", out: string[] = []): string[] {
+    if (typeof value === "string") {
+      if (HANGUL_ALL.test(value)) out.push(`${path}: ${value.slice(0, 60)}`);
+    } else if (Array.isArray(value)) {
+      value.forEach((v, i) => hangulStrings(v, `${path}[${i}]`, out));
+    } else if (value && typeof value === "object") {
+      for (const [k, v] of Object.entries(value)) hangulStrings(v, `${path}.${k}`, out);
+    }
+    return out;
+  }
+  const s1en = scenarioSource(s1, "en");
+  const s2en = scenarioSource(s2, "en");
+  const s3en = scenarioSource(s3, "en");
+  const s1enOpts = scenarioParseOptions(s1, "en");
+  const s2enOpts = scenarioParseOptions(s2, "en");
+
+  await test("EN Scenario B: English instruction → Slice onions (two boxes) + Boil kimchi stew (one pot), 3 ambiguities (box · pot · 6 o'clock) + peanut allergy, zero Hangul", async () => {
+    const r = parseInstruction(s2en, [], s2enOpts);
+    assert.equal(r.tasks.length, 2, JSON.stringify(r.tasks.map((t) => t.title_ko)));
+    assert.equal(r.tasks[0].action_code, "slice");
+    assert.equal(r.tasks[0].item, "onions");
+    assert.equal(r.tasks[0].quantity?.value, 2);
+    assert.equal(r.tasks[0].quantity?.unit, "box");
+    assert.equal(r.tasks[0].location, "fridge shelf 2");
+    assert.equal(r.tasks[1].action_code, "boil");
+    assert.equal(r.tasks[1].item, "kimchi stew");
+    assert.equal(r.tasks[1].quantity?.unit, "pot");
+    assert.equal(r.tasks[1].deadline?.raw, "6 o'clock");
+    assert.equal(r.tasks[1].deadline?.needs_am_pm, true);
+    assert.equal(r.tasks[1].deadline?.time, null);
+    assert.deepEqual(r.ambiguities.map((a) => a.kind).sort(), ["time", "unit", "unit"]);
+    const boxAmb = r.ambiguities.find((a) => a.kind === "unit" && a.term === "box")!;
+    assert.equal(boxAmb.base_unit, "kg");
+    assert.ok(boxAmb.question_ko.includes("1 box of onions"), boxAmb.question_ko);
+    const potAmb = r.ambiguities.find((a) => a.term === "pot")!;
+    assert.equal(potAmb.base_unit, "serving");
+    const timeAmb = r.ambiguities.find((a) => a.kind === "time")!;
+    assert.ok(timeAmb.suggestions.includes("today before 18:00"), JSON.stringify(timeAmb.suggestions));
+    assert.equal(r.safety.length, 1);
+    assert.equal(r.safety[0].allergen, "peanut");
+    assert.equal(r.safety_conflicts.length, 0);
+    // "never serve anything that contains peanuts" is NOT a task
+    assert.equal(r.tasks.some((t) => /serve/i.test(t.title_ko)), false, JSON.stringify(r.tasks.map((t) => t.title_ko)));
+    assert.deepEqual(hangulStrings(r), [], "EN structured JSON must contain no Hangul");
+  });
+
+  await test("EN Scenario B: clarify → unit dictionary (1 box = 10 kg, 1 pot = 30 servings) → verified vi/zh translations + 3 read-back questions", async () => {
+    let rec = await createTaskRecord({ sourceText: s2en, unitDict: [], parseOptions: s2enOpts, scenarioKey: "onion-kimchi", seeded: true });
+    const out = await clarifyAll(rec, scenarioPresets(s2, "en"));
+    rec = out.record;
+    assert.equal(out.dict.length, 2, JSON.stringify(out.dict));
+    assert.equal(out.dict[0].label, "1 box = 10 kg (onions)");
+    assert.equal(out.dict[1].label, "1 pot = 30 servings (kimchi stew)");
+    const t1 = rec.structured.tasks[0];
+    assert.deepEqual(t1.quantity?.normalized, { value: 20, unit: "kg", note: "1 box = 10 kg" });
+    const t2 = rec.structured.tasks[1];
+    assert.deepEqual(t2.quantity?.normalized, { value: 30, unit: "serving", note: "1 pot = 30 servings" });
+    assert.equal(t2.deadline?.time, "18:00");
+    assert.equal(rec.structured.ambiguities.every((a) => a.resolved), true);
+    assert.ok(rec.translations && rec.verification && rec.readback);
+    assert.equal(rec.verification.vi.ok, true, rec.verification.vi.issues.join("; "));
+    assert.equal(rec.verification.zh.ok, true, rec.verification.zh.issues.join("; "));
+    assert.ok(rec.translations!.vi.steps[0].title.includes("hành tây"), rec.translations!.vi.steps[0].title);
+    assert.ok(rec.translations!.vi.steps[0].quantity_text?.includes("2 thùng (20 kg)"), rec.translations!.vi.steps[0].quantity_text ?? "");
+    assert.ok(rec.translations!.zh.steps[0].quantity_text?.includes("2箱 (20公斤)"), rec.translations!.zh.steps[0].quantity_text ?? "");
+    assert.ok(rec.translations!.vi.steps[1].quantity_text?.includes("1 nồi (30 phần)"), rec.translations!.vi.steps[1].quantity_text ?? "");
+    assert.ok(rec.translations!.vi.steps[0].deadline_text?.includes("Trước 18:00"), rec.translations!.vi.steps[0].deadline_text ?? "");
+    assert.ok(rec.translations!.vi.steps[0].location_text?.includes("Tủ lạnh ngăn 2"), rec.translations!.vi.steps[0].location_text ?? "");
+    assert.equal(rec.translations!.vi.engine, "deterministic");
+    assert.equal(rec.translations!.zh.engine, "deterministic");
+    assert.ok(rec.translations!.vi.safety[0].text.includes("đậu phộng"));
+    assert.ok(rec.translations!.zh.safety[0].text.includes("花生"));
+    assert.equal(rec.readback!.vi.length, 3);
+    assert.equal(rec.readback!.vi[0].fact, "safety");
+    assert.ok(rec.readback!.vi[0].prompt_ko.startsWith("Which ingredient must NEVER be served"), rec.readback!.vi[0].prompt_ko);
+    assert.equal(rec.readback!.vi[1].prompt_ko, "How many boxes of ‘onions’?");
+    assert.equal(rec.gate.can_send, false);
+    assert.ok(rec.gate.reasons.every((r) => !HANGUL_ALL.test(r.text)), JSON.stringify(rec.gate.reasons));
+    rec = ackSafety(rec);
+    assert.equal(rec.gate.can_send, true, rec.gate.reasons.map((r) => r.text).join(" "));
+    // latin words left in vi/zh outputs should be only allowed tokens (numbers, kg/kg, L, EN:, Tủ... native words)
+    const viText = rec.translations!.vi.steps.map((x) => [x.title, x.quantity_text, x.location_text].filter(Boolean).join(" | ")).join(" || ");
+    for (const bad of ["onions", "kimchi stew", "fridge shelf", "servings", "boxes", " pot"]) {
+      assert.equal(viText.includes(bad), false, `untranslated English leaked into vi: ${bad} :: ${viText}`);
+    }
+  });
+
+  await test("EN Scenario A: 3 tasks (galbi 5 kg / seasoning 'as needed' + 30 minutes / portion 1 serving on fridge shelf 1), fire + hygiene safety; freezer is an origin, not a location", async () => {
+    const r = parseInstruction(s1en, [], s1enOpts);
+    assert.equal(r.tasks.length, 3, JSON.stringify(r.tasks.map((t) => t.title_ko)));
+    assert.equal(r.tasks[0].item, "galbi");
+    assert.equal(r.tasks[0].action_code, "thaw");
+    assert.equal(r.tasks[0].quantity?.value, 5);
+    assert.equal(r.tasks[0].quantity?.unit, "kg");
+    assert.equal(r.tasks[0].location, null, "freezer is the origin → no location");
+    assert.equal(r.tasks[1].item, "seasoning ingredients");
+    assert.equal(r.tasks[1].duration_ko, "30 minutes");
+    assert.equal(r.tasks[1].quantity, null);
+    assert.equal(r.tasks[2].location, "fridge shelf 1");
+    assert.equal(r.tasks[2].quantity?.value, 1);
+    assert.equal(r.tasks[2].quantity?.unit, "serving");
+    assert.deepEqual(r.safety.map((x) => x.kind).sort(), ["fire", "hygiene"]);
+    assert.equal(r.ambiguities.length, 1);
+    assert.equal(r.ambiguities[0].kind, "vague");
+    assert.equal(r.ambiguities[0].term, "as needed");
+    assert.equal(r.tasks.some((t) => t.action_code === "wash"), false, "wash your hands is safety, not a task");
+    assert.deepEqual(hangulStrings(r), []);
+    let rec = await createTaskRecord({ sourceText: s1en, unitDict: [], parseOptions: s1enOpts });
+    rec = (await clarifyAll(rec, scenarioPresets(s1, "en"))).record;
+    assert.ok((rec.structured.tasks[1].note_ko ?? "").includes("100 g of seasoning per 1 kg of galbi"));
+    assert.ok(rec.verification!.vi.ok && rec.verification!.zh.ok, JSON.stringify(rec.verification?.vi.issues));
+    assert.ok(rec.translations!.vi.steps[0].title.includes("sườn"), rec.translations!.vi.steps[0].title);
+    assert.ok(rec.translations!.zh.steps[0].title.includes("排骨"), rec.translations!.zh.steps[0].title);
+    assert.ok((rec.translations!.vi.steps[1].note_text ?? "").includes("sườn"), rec.translations!.vi.steps[1].note_text ?? "");
+    assert.ok((rec.translations!.zh.steps[1].note_text ?? "").includes("烤排骨"), rec.translations!.zh.steps[1].note_text ?? "");
+    rec = ackSafety(rec);
+    assert.equal(rec.gate.can_send, true, rec.gate.reasons.map((r2) => r2.text).join(" "));
+  });
+
+  await test("EN Scenario C: shrimp allergy warning + shrimp fried rice → safety conflict blocks sending; kitchen floor wipe is not flagged", async () => {
+    const rec = await createTaskRecord({ sourceText: s3en, unitDict: [], parseOptions: scenarioParseOptions(s3, "en") });
+    assert.equal(rec.structured.tasks.length, 2, JSON.stringify(rec.structured.tasks.map((t) => t.title_ko)));
+    assert.equal(rec.structured.tasks[0].item, "shrimp fried rice");
+    assert.equal(rec.structured.tasks[0].action_code, "prepare");
+    assert.equal(rec.structured.tasks[0].quantity?.value, 10);
+    assert.equal(rec.structured.tasks[1].item, "kitchen floor");
+    assert.equal(rec.structured.tasks[1].action_code, "wipe");
+    assert.equal(rec.structured.safety_conflicts.length, 1);
+    assert.equal(rec.structured.safety_conflicts[0].allergen, "shrimp");
+    assert.ok(rec.structured.safety_conflicts[0].message.startsWith("The allergy warning (shrimp) and a task using the same ingredient"));
+    assert.equal(rec.status, "blocked");
+    assert.ok(rec.gate.reasons.some((x) => x.code === "safety_conflict"));
+    assert.equal(rec.translations, null);
+    assert.throws(() => sendTask(rec), (err: unknown) => err instanceof PipelineError && err.code === "blocked");
+    assert.equal(ackSafety(rec).gate.can_send, false);
+    assert.deepEqual(hangulStrings(rec.structured), []);
+  });
+
+  await test("EN completed sample: '5 p.m.' protected from the sentence splitter → 17:00, fridge shelf 3, single task, ready to send", async () => {
+    const rec = await createTaskRecord({
+      sourceText: COMPLETED_SAMPLE.source_en,
+      unitDict: [],
+      scenarioKey: COMPLETED_SAMPLE.key,
+      seeded: true,
+      parseOptions: COMPLETED_SAMPLE.parseOptions,
+    });
+    assert.equal(rec.structured.tasks.length, 1, JSON.stringify(rec.structured.tasks.map((t) => t.title_ko)));
+    const t = rec.structured.tasks[0];
+    assert.equal(t.item, "kimchi stew");
+    assert.equal(t.quantity?.value, 10);
+    assert.equal(t.quantity?.unit, "serving");
+    assert.equal(t.deadline?.time, "17:00");
+    assert.equal(t.location, "fridge shelf 3");
+    assert.equal(rec.structured.ambiguities.length, 0);
+    assert.equal(rec.status, "ready");
+    assert.ok(rec.verification!.vi.ok && rec.verification!.zh.ok);
+  });
+
+  await test("EN typed edit demo: 'two boxes' → '4 kg' re-parse drops the box ambiguity (3 → 2), qty 4 kg; long input stays fast", async () => {
+    const edited =
+      "Slice 4 kg of onions and put them on fridge shelf 2, and boil one pot of kimchi stew. Finish before 6 o'clock. Today there is a customer with a peanut allergy, so never serve anything that contains peanuts.";
+    const r = parseInstruction(edited, [], s2enOpts);
+    assert.equal(r.tasks[0].quantity?.raw, "4 kg");
+    assert.equal(r.tasks[0].quantity?.value, 4);
+    assert.equal(r.tasks[0].quantity?.unit, "kg");
+    assert.deepEqual(r.ambiguities.map((a) => a.kind).sort(), ["time", "unit"]);
+    assert.equal(r.ambiguities.some((a) => a.term === "box"), false);
+    // smart apostrophe (6 o’clock) is accepted
+    const smart = parseInstruction(s2en.replace("6 o'clock", "6 o\u2019clock"), [], s2enOpts);
+    assert.equal(smart.ambiguities.filter((a) => a.kind === "time").length, 1);
+    // ReDoS guard: 10k-char adversarial input still parses quickly
+    const big = "Make " + "a ".repeat(4000) + "one pot of kimchi stew and " + "and ".repeat(1500);
+    const t0 = Date.now();
+    parseInstruction(big, [], {});
+    assert.ok(Date.now() - t0 < 1500, `long input took ${Date.now() - t0} ms`);
+  });
+
+  await test("EN guard demo: simulated draft blocked (6 of 11 fields), clean draft passes — English number words & clock normalized", async () => {
+    const g = checkGrounding(HALLUCINATION_DEMO.en.source, HALLUCINATION_DEMO.en.candidate);
+    assert.equal(g.ok, false);
+    const bad = g.violations.map((v) => v.value);
+    assert.ok(bad.includes("pork"), JSON.stringify(bad));
+    assert.ok(bad.includes("2 kg") || bad.includes("2"), JSON.stringify(bad));
+    assert.ok(bad.includes("20 minutes") || bad.includes("20:00"), JSON.stringify(bad));
+    assert.ok(bad.includes("fridge shelf 2"), JSON.stringify(bad));
+    const diff = groundingFields(HALLUCINATION_DEMO.en.source, HALLUCINATION_DEMO.en.candidate, g.violations);
+    assert.equal(diff.length, 11, JSON.stringify(diff.map((f) => f.value)));
+    assert.equal(diff.filter((f) => !f.grounded).length, 6, JSON.stringify(diff.map((f) => `${f.grounded ? "+" : "-"}${f.value}`)));
+    const ok = checkGrounding(HALLUCINATION_DEMO.en.source, HALLUCINATION_DEMO.en.clean_candidate);
+    assert.equal(ok.ok, true, JSON.stringify(ok.violations));
+    // one → 1, and 6 o'clock accepts both 06:00 and 18:00 readings
+    assert.equal(ok.candidate!.tasks[0].quantity?.value, 1);
+  });
+
+  await test("EN worker question → English for the chef; English chef answer → vi/zh on the worker screen (audit logs en)", async () => {
+    let rec = await createTaskRecord({ sourceText: s2en, unitDict: [], parseOptions: s2enOpts, scenarioKey: "onion-kimchi", seeded: true });
+    rec = (await clarifyAll(rec, scenarioPresets(s2, "en"))).record;
+    rec = ackSafety(rec);
+    rec = sendTask(rec);
+    rec = await askQuestion(rec, "vi", "Hành tây cắt dày bao nhiêu?", "Nguyễn Văn A (demo)", "vi-A");
+    assert.equal(rec.questions[0].text_ko, "How thick should the onions be sliced?");
+    rec = await answerQuestion(rec, rec.questions[0].id, "Slice the onions about 5 mm thick");
+    assert.equal(rec.questions[0].answer_translated, "Cắt hành tây dày khoảng 5 mm nhé.");
+    assert.ok(rec.audit.some((a) => a.event === "question.asked" && a.detail === "vi → en"), JSON.stringify(rec.audit.slice(-4)));
+    assert.ok(rec.audit.some((a) => a.event === "question.answered" && a.detail === "en → vi"));
+    assert.deepEqual(hangulStrings(rec.questions), []);
+    assert.deepEqual(hangulStrings(rec.audit), []);
+  });
+
+  await test("EN seed (default) has zero Hangul in the public state; KO seed keeps Korean originals", async () => {
+    const en = await buildSeedState(1);
+    const enPub = publicState(en);
+    assert.deepEqual(hangulStrings(enPub), []);
+    const byKey = Object.fromEntries(en.tasks.map((t) => [t.scenario_key, t]));
+    assert.equal(byKey["galbi-thaw"].status, "needs_clarification");
+    assert.equal(byKey["onion-kimchi"].status, "needs_clarification");
+    assert.equal(byKey["allergy-conflict"].status, "blocked");
+    assert.equal(byKey[COMPLETED_SAMPLE.key].status, "completed");
+    assert.equal(byKey["galbi-thaw"].source_text, s1en);
+    const ko = await buildSeedState(1, "ko");
+    assert.ok(hangulStrings(publicState(ko)).length > 50, "KO seed keeps Korean originals");
+    assert.equal(ko.tasks[0].source_text, s1.source);
+    assert.equal(ko.tasks[1].status, "needs_clarification");
+    assert.equal(ko.tasks[2].status, "blocked");
+    assert.equal(ko.tasks[3].status, "completed");
   });
 
   const failed = results.filter((r) => !r.ok);

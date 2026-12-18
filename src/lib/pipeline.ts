@@ -1,5 +1,7 @@
-import { koAnswerToWorker, parseInstructionSmart, translateSmart, workerQuestionToKo } from "./ai";
+import { koAnswerToWorker, parseInstructionSmart, translateSmart, workerQuestionToLang } from "./ai";
 import { applyUnitDictToQuantity, recomputeConflicts, type ParseOptions } from "./parser";
+import { isKoreanText } from "./parser-en";
+import { enUnitWord } from "./lexicon";
 import { normalizeWorkerId } from "./public";
 import { generateReadback } from "./readback";
 import { verifyTranslation } from "./verify";
@@ -45,9 +47,13 @@ export function computeGate(record: TaskRecord): Gate {
   const reasons: GateReason[] = [];
   const s = record.structured;
   const unresolved = s.ambiguities.filter((a) => !a.resolved);
+  const en = !isKoreanText(record.source_text);
 
   if (!s.tasks.length) {
-    reasons.push({ code: "no_tasks", text: "작업이 감지되지 않았습니다. 지시를 다시 입력해 주세요." });
+    reasons.push({
+      code: "no_tasks",
+      text: en ? "No task could be detected. Please re-enter the instruction." : "작업이 감지되지 않았습니다. 지시를 다시 입력해 주세요.",
+    });
   }
   for (const c of s.safety_conflicts) {
     reasons.push({ code: "safety_conflict", text: c.message });
@@ -55,27 +61,39 @@ export function computeGate(record: TaskRecord): Gate {
   if (s.grounding.violations.length) {
     reasons.push({
       code: "grounding",
-      text: `원문에 없는 내용 ${s.grounding.violations.length}건이 감지되어 발송을 차단했습니다.`,
+      text: en
+        ? `${s.grounding.violations.length} item(s) not found in the source were detected — sending is blocked.`
+        : `원문에 없는 내용 ${s.grounding.violations.length}건이 감지되어 발송을 차단했습니다.`,
     });
   }
   if (unresolved.length) {
     reasons.push({
       code: "needs_clarification",
-      text: `모호한 항목 ${unresolved.length}개를 먼저 확인해야 보낼 수 있습니다.`,
+      text: en
+        ? `${unresolved.length} ambiguous item(s) must be clarified before sending.`
+        : `모호한 항목 ${unresolved.length}개를 먼저 확인해야 보낼 수 있습니다.`,
     });
   }
   if (s.safety.length && !record.ack.safety_reviewed) {
     reasons.push({
       code: "safety_ack",
-      text: "안전·알레르기 항목을 확인했다고 체크해야 발송할 수 있습니다.",
+      text: en
+        ? "Tick that you have reviewed the safety/allergy items before sending."
+        : "안전·알레르기 항목을 확인했다고 체크해야 발송할 수 있습니다.",
     });
   }
   if (!unresolved.length && !s.safety_conflicts.length && !s.grounding.violations.length && s.tasks.length) {
     if (!record.translations || !record.verification) {
-      reasons.push({ code: "not_derived", text: "번역·역번역 검증이 아직 완료되지 않았습니다." });
+      reasons.push({
+        code: "not_derived",
+        text: en ? "Translation and back-translation verification are not complete yet." : "번역·역번역 검증이 아직 완료되지 않았습니다.",
+      });
     } else if (!record.verification.vi.ok || !record.verification.zh.ok) {
       const issues = [...record.verification.vi.issues, ...record.verification.zh.issues];
-      reasons.push({ code: "verification_failed", text: `역번역 검증 실패 — ${issues.join(", ")}` });
+      reasons.push({
+        code: "verification_failed",
+        text: en ? `Back-translation verification failed — ${issues.join(", ")}` : `역번역 검증 실패 — ${issues.join(", ")}`,
+      });
     }
   }
 
@@ -226,6 +244,15 @@ function parseAnswerTime(answer: string): { hour: number; minute: number } | nul
   if (minMatch) minute = Number(minMatch[1]);
   const hm = answer.match(/(\d{1,2}):(\d{2})/);
   if (hm) return { hour: Number(hm[1]) % 24, minute: Number(hm[2]) };
+  // English answer: "6 pm", "6:30 pm", "6 am"
+  const en = answer.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
+  if (en) {
+    let h = Number(en[1]);
+    const m = en[2] ? Number(en[2]) : 0;
+    if (/pm/i.test(en[3]) && h < 12) h += 12;
+    if (/am/i.test(en[3]) && h === 12) h = 0;
+    return { hour: h % 24, minute: m };
+  }
   const ko = answer.match(/(오전|오후|아침|점심|저녁|밤|새벽)?\s*(\d{1,2})\s*시/);
   if (!ko) return null;
   let hour = Number(ko[2]);
@@ -250,16 +277,25 @@ export async function clarifyTask(
   if (amb.resolved) return { record, unitDict };
 
   const now = nowIso();
+  const en = !isKoreanText(record.source_text);
   let nextDict = unitDict;
 
   if (amb.kind === "unit") {
     const m = answer.replace(/\s+/g, "").match(/^(\d+(?:\.\d+)?)([a-zA-Z가-힣]*)$/);
-    if (!m) throw new PipelineError("invalid_answer", "숫자와 단위를 입력해 주세요. 예: 10kg");
+    if (!m) throw new PipelineError("invalid_answer", en ? "Please enter a number and unit. e.g. 10 kg" : "숫자와 단위를 입력해 주세요. 예: 10kg");
     const per = Number(m[1]);
-    if (!(per > 0)) throw new PipelineError("invalid_answer", "0보다 큰 숫자를 입력해 주세요.");
-    const rawBase = m[2] || amb.base_unit || "개";
-    const baseNorm =
-      rawBase === "킬로" ? "kg" : rawBase === "그램" ? "g" : rawBase === "리터" ? "L" : rawBase;
+    if (!(per > 0)) throw new PipelineError("invalid_answer", en ? "Please enter a number greater than 0." : "0보다 큰 숫자를 입력해 주세요.");
+    const rawBase = m[2] || amb.base_unit || (en ? "piece" : "개");
+    const EN_BASE_CANON: Record<string, string> = {
+      kg: "kg", kilogram: "kg", kilograms: "kg", g: "g", gram: "g", grams: "g", ml: "ml", l: "L", liter: "L",
+      liters: "L", litre: "L", litres: "L", serving: "serving", servings: "serving", portion: "serving",
+      portions: "serving", piece: "piece", pieces: "piece", box: "box", boxes: "box", pot: "pot", pots: "pot",
+      bag: "bag", bags: "bag", tray: "tray", trays: "tray", pack: "pack", packs: "pack", cup: "cup", cups: "cup",
+      spoon: "spoon", spoons: "spoon", pinch: "pinch", pinches: "pinch", handful: "handful", handfuls: "handful",
+    };
+    const baseNorm = en
+      ? EN_BASE_CANON[rawBase.toLowerCase()] ?? rawBase.toLowerCase()
+      : rawBase === "킬로" ? "kg" : rawBase === "그램" ? "g" : rawBase === "리터" ? "L" : rawBase;
     const term = amb.unit ?? amb.term;
     const entry: UnitDictEntry = {
       id: `unit-${term}-${amb.item ?? "*"}`,
@@ -267,7 +303,9 @@ export async function clarifyTask(
       applies_to: amb.item ?? "*",
       per_unit: per,
       base_unit: baseNorm,
-      label: `1${term} = ${per}${baseNorm}${amb.item ? ` (${amb.item})` : ""}`,
+      label: en
+        ? `1 ${term} = ${per} ${enUnitWord(baseNorm, per)}${amb.item ? ` (${amb.item})` : ""}`
+        : `1${term} = ${per}${baseNorm}${amb.item ? ` (${amb.item})` : ""}`,
       updated_at: now,
     };
     nextDict = [...unitDict.filter((e) => !(e.term === entry.term && e.applies_to === entry.applies_to)), entry];
@@ -282,7 +320,7 @@ export async function clarifyTask(
     record.audit.push({ at: now, event: "clarify.unit", detail: entry.label });
   } else if (amb.kind === "time") {
     const parsed = parseAnswerTime(answer);
-    if (!parsed) throw new PipelineError("invalid_answer", "시각을 입력해 주세요. 예: 오늘 18:00 전");
+    if (!parsed) throw new PipelineError("invalid_answer", en ? "Please enter a time. e.g. today before 18:00" : "시각을 입력해 주세요. 예: 오늘 18:00 전");
     const time = `${String(parsed.hour).padStart(2, "0")}:${String(parsed.minute).padStart(2, "0")}`;
     for (const t of record.structured.tasks) {
       if (t.deadline && t.deadline.needs_am_pm && t.deadline.raw === amb.term) {
@@ -292,7 +330,7 @@ export async function clarifyTask(
     }
     amb.resolved = true;
     amb.answer = answer;
-    amb.resolution_ko = `오늘 ${time} 전`;
+    amb.resolution_ko = en ? `today before ${time}` : `오늘 ${time} 전`;
     amb.resolved_at = now;
     record.audit.push({ at: now, event: "clarify.time", detail: amb.resolution_ko });
   } else if (amb.kind === "vague") {
@@ -305,18 +343,21 @@ export async function clarifyTask(
     record.audit.push({ at: now, event: "clarify.vague", detail: answer });
   } else if (amb.kind === "safety") {
     // Allergy warning whose allergen could not be identified → the manager names the allergen.
-    const allergen = answer.replace(/\s*(?:알레르기|알러지).*$/, "").trim();
-    if (!allergen) throw new PipelineError("invalid_answer", "알레르기 대상 재료를 입력해 주세요. 예: 땅콩");
+    const allergen = answer.replace(/\s*(?:알레르기|알러지|allerg(?:y|ies|ic)).*$/i, "").trim();
+    if (!allergen) throw new PipelineError("invalid_answer", en ? "Please enter the allergen ingredient. e.g. peanut" : "알레르기 대상 재료를 입력해 주세요. 예: 땅콩");
+    const allergenText = en
+      ? `${allergen[0].toUpperCase()}${allergen.slice(1)} allergy — NEVER use or serve any ingredient or dish containing ${allergen}`
+      : `${allergen} 알레르기 — ${allergen} 함유 재료·메뉴 절대 금지`;
     const target = record.structured.safety.find((s) => s.kind === "allergy" && !s.allergen);
     if (target) {
       target.allergen = allergen;
-      target.text_ko = `${allergen} 알레르기 — ${allergen} 함유 재료·메뉴 절대 금지`;
+      target.text_ko = allergenText;
     } else {
       record.structured.safety.push({
         id: `safe-${record.structured.safety.length + 1}`,
         kind: "allergy",
         allergen,
-        text_ko: `${allergen} 알레르기 — ${allergen} 함유 재료·메뉴 절대 금지`,
+        text_ko: allergenText,
         detail_ko: answer,
         original: answer,
         mandatory_readback: true,
@@ -324,24 +365,26 @@ export async function clarifyTask(
     }
     amb.resolved = true;
     amb.answer = answer;
-    amb.resolution_ko = `${allergen} 알레르기`;
+    amb.resolution_ko = en ? `${allergen} allergy` : `${allergen} 알레르기`;
     amb.resolved_at = now;
     record.audit.push({ at: now, event: "clarify.safety", detail: allergen });
   } else if (amb.kind === "quantity") {
     const qm = answer.replace(/\s+/g, "").match(/^(\d+(?:\.\d+)?)([a-zA-Z가-힣]+)?$/);
-    if (!qm) throw new PipelineError("invalid_answer", "수량을 숫자로 입력해 주세요. 예: 10인분");
+    if (!qm) throw new PipelineError("invalid_answer", en ? "Please enter the quantity as a number. e.g. 10 servings" : "수량을 숫자로 입력해 주세요. 예: 10인분");
     const value = Number(qm[1]);
-    const unit = qm[2] ?? "개";
+    const unit = qm[2] ?? (en ? "piece" : "개");
     const task = record.structured.tasks.find((t) => t.id === amb.task_id);
     if (task) {
       const clarified = { raw: answer, value, unit, clarified: true, normalized: null };
       const qty = applyUnitDictToQuantity(clarified, task.item, nextDict);
       task.quantity = qty;
-      task.title_ko = [task.item, qty?.raw, task.action_ko].filter(Boolean).join(" ");
+      task.title_ko = en
+        ? [task.action_ko, task.item, qty?.raw ? `(${qty.raw})` : null].filter(Boolean).join(" ")
+        : [task.item, qty?.raw, task.action_ko].filter(Boolean).join(" ");
     }
     amb.resolved = true;
     amb.answer = answer;
-    amb.resolution_ko = `확인 수량: ${answer}`;
+    amb.resolution_ko = en ? `Confirmed quantity: ${answer}` : `확인 수량: ${answer}`;
     amb.resolved_at = now;
     record.audit.push({ at: now, event: "clarify.quantity", detail: answer });
   }
@@ -364,7 +407,8 @@ export function sendTask(record: TaskRecord): TaskRecord {
   const gate = computeGate(record);
   record.gate = gate;
   if (!gate.can_send) {
-    throw new PipelineError("blocked", `발송 차단: ${gate.reasons.map((r) => r.text).join(" ")}`, gate.reasons);
+    const prefix = isKoreanText(record.source_text) ? "발송 차단" : "Send blocked";
+    throw new PipelineError("blocked", `${prefix}: ${gate.reasons.map((r) => r.text).join(" ")}`, gate.reasons);
   }
   if (LOCKED_STATUSES.includes(record.status)) {
     return record;
@@ -541,7 +585,8 @@ export async function askQuestion(
   if (!LOCKED_STATUSES.includes(record.status)) {
     throw new PipelineError("not_sent", "주방장이 발송한 뒤에만 질문할 수 있습니다.");
   }
-  const text_ko = await workerQuestionToKo(text, lang);
+  const target = isKoreanText(record.source_text) ? "ko" : "en";
+  const text_ko = await workerQuestionToLang(text, lang, target);
   const now = nowIso();
   const q: Question = {
     id: uid(),
@@ -558,7 +603,7 @@ export async function askQuestion(
   };
   record.questions.push(q);
   record.updated_at = now;
-  record.audit.push({ at: now, event: "question.asked", detail: `${lang} → ko` });
+  record.audit.push({ at: now, event: "question.asked", detail: `${lang} → ${target}` });
   return record;
 }
 
@@ -573,6 +618,7 @@ export async function answerQuestion(record: TaskRecord, questionId: string, ans
   q.status = "answered";
   q.answered_at = now;
   record.updated_at = now;
-  record.audit.push({ at: now, event: "question.answered", detail: `ko → ${q.lang}` });
+  const chefLang = isKoreanText(record.source_text) ? "ko" : "en";
+  record.audit.push({ at: now, event: "question.answered", detail: `${chefLang} → ${q.lang}` });
   return record;
 }

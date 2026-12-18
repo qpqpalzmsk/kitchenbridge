@@ -70,7 +70,15 @@ export function formatDeadline(deadline: Deadline | null, lang: WorkerLang): str
 export function formatDuration(durationKo: string | null, lang: WorkerLang): string | null {
   if (!durationKo) return null;
   const m = durationKo.match(/(\d+(?:\.\d+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(분|시간)/);
-  if (!m) return translateFreeText(durationKo, lang);
+  if (!m) {
+    // English source duration: "30 minutes" / "2 hours"
+    const en = durationKo.match(/(\d+(?:\.\d+)?)\s*(minutes?|mins?|hours?|hrs?)\b/i);
+    if (en) {
+      const isHour = /^h/i.test(en[2]);
+      return lang === "vi" ? `${en[1]} ${isHour ? "giờ" : "phút"}` : `${en[1]}${isHour ? "小时" : "分钟"}`;
+    }
+    return translateFreeText(durationKo, lang);
+  }
   const numMap: Record<string, number> = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 };
   const n = /^\d/.test(m[1]) ? m[1] : String(numMap[m[1]] ?? m[1]);
   if (m[2] === "분") return lang === "vi" ? `${n} phút` : `${n}分钟`;
