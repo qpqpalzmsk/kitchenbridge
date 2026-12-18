@@ -223,6 +223,7 @@ def main():
             click_button(page, r"Start the 15-second aha demo")
             wait_text(page, "Step 1 · Head chef")
             wait_text(page, "How many kg is 1 box (박스) of onion?")
+            wait_text(page, "How many servings is 1 pot (솥) of kimchi stew?")
             shot(page, "en-05-demo-step1-clarify-blocked-desktop-1440.png")
 
             click_button(page, r"Save unit\/time answers")
@@ -232,6 +233,7 @@ def main():
             body = page.inner_text("body")
             check("demo EN adds English gloss for the Vietnamese safety banner", "Peanut allergy — NEVER use or serve" in body, "")
             check("demo EN adds English gloss for checklist steps", "EN: Slice onion" in body and "EN: Boil kimchi stew" in body, "")
+            check("quiz option glosses use singular/plural correctly", "EN: 1 box (10 kg)" in body and "EN: 2 boxes (20 kg)" in body and "EN: 1 boxes" not in body, "")
             shot(page, "en-06-demo-step2-vi-checklist-quiz-desktop-1440.png")
 
             # wrong answer → detected within 15s

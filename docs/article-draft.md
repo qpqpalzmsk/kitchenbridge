@@ -59,7 +59,7 @@ separates "another translator" from a closed loop.
   `docs/agent-toolkit-proof.md`.
 - **Make the demo run with zero cloud credentials.** The deterministic engine (parser, translator, read-back
   generator, verifier) runs offline; Bedrock, Polly and the Data API are adapters swapped in by environment
-  variables. That let us ship, test (19 smoke tests + 57 Playwright E2E checks at 1440 and 390 px, English UI
+  variables. That let us ship, test (19 smoke tests + 58 Playwright E2E checks at 1440 and 390 px, English UI
   default + `EN | 한국어` toggle) and record screenshots before the AWS account was even connected.
 - **Keep the answer key on the server.** Every API response goes through `publicTask()`/`publicState()` which
   strip `correct`/`explain`; on Amplify the key lives in a manager-only table (`task_readback_keys`), while

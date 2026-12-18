@@ -721,7 +721,7 @@ function WorkerTask(props: {
                     <div className="text-[1rem] font-extrabold">{q.answer_translated}</div>
                     {en && (
                       <div className="text-[0.76rem] text-muted">
-                        <b>EN:</b> {q.answer_ko}
+                        <b>EN:</b> {tr(q.answer_ko ?? "")}
                       </div>
                     )}
                     <div className="text-[0.72rem] text-muted mt-0.5">KO: {q.answer_ko}</div>

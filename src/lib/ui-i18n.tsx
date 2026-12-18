@@ -1345,7 +1345,7 @@ export function translateServerKo(input: string): string {
     if (m) {
       const item = enItemName(m[1]) || m[1];
       const unit = m[2];
-      const base = enUnit(m[3]) || m[3];
+      const base = enUnit(m[3], true) || m[3];
       return `How many ${base} is 1 ${enUnit(unit) || unit} (${unit}) of ${item}? (Store units vary)`;
     }
   }
@@ -1617,12 +1617,44 @@ export function enQuickQuestion(q: string): string {
   return QUICK_Q_EN[q] ?? enWorkerLabel(q);
 }
 
+const OPTION_UNIT_EN: Record<string, [string, string]> = {
+  thùng: ["box", "boxes"], túi: ["bag", "bags"], nồi: ["pot", "pots"], phần: ["serving", "servings"],
+  cái: ["piece", "pieces"], khay: ["tray", "trays"], gói: ["pack", "packs"], lít: ["L", "L"],
+  箱: ["box", "boxes"], 袋: ["bag", "bags"], 锅: ["pot", "pots"], 份: ["serving", "servings"],
+  个: ["piece", "pieces"], 板: ["tray", "trays"], 包: ["pack", "packs"], 升: ["L", "L"],
+  公斤: ["kg", "kg"], 克: ["g", "g"], 毫升: ["ml", "ml"],
+};
+
 /** Best-effort English gloss for a Vietnamese/Chinese read-back option label. */
 export function enWorkerLabel(label: string): string {
   if (!label) return "";
   let out = label;
   if (/^Trước\s+\d{2}:\d{2}$/.test(out)) return out.replace(/^Trước\s+/, "Before ");
   if (/^\d{2}:\d{2}\s*前$/.test(out)) return "Before " + out.replace(/\s*前$/, "");
+  // Quantity options: "1 thùng (10 kg)" → "1 box (10 kg)", "2箱 (20公斤)" → "2 boxes (20 kg)"
+  {
+    const mu = out.match(/^(\d+)\s*(thùng|túi|nồi|phần|cái|khay|gói|lít|箱|袋|锅|份|个|板|包|升|公斤|克|毫升)(.*)$/);
+    if (mu) {
+      const n = Number(mu[1]);
+      const pair = OPTION_UNIT_EN[mu[2]];
+      if (pair) {
+        let rest = mu[3]
+          .replace(/（/g, "(")
+          .replace(/）/g, ")")
+          .replace(/公斤/g, "kg")
+          .replace(/份/g, "servings")
+          .replace(/克/g, "g")
+          .replace(/毫升/g, "ml")
+          .replace(/升/g, "L")
+          .replace(/phần/g, "servings")
+          .replace(/(\d)(kg|g|ml|L)\b/g, "$1 $2")
+          .replace(/\(/g, " (")
+          .replace(/\s+/g, " ")
+          .trim();
+        return `${n} ${n === 1 ? pair[0] : pair[1]}${rest ? ` ${rest}` : ""}`;
+      }
+    }
+  }
   if (out === "Cẩn thận lửa / bếp gas. Tắt bếp sau khi dùng.") return "Fire & gas: turn off after use";
   if (out === "注意明火/燃气。使用后关闭炉火。") return "Fire & gas: turn off after use";
   for (const [needle, eng] of REVERSE_PHRASES) {

@@ -690,7 +690,7 @@ export default function DemoPage() {
                             <div className="font-extrabold">{latestQuestion.answer_translated}</div>
                             {en && (
                               <div className="text-[0.75rem] text-muted mt-0.5">
-                                EN: {latestQuestion.answer_ko} ({t("demo.chefAnswerEn")})
+                                EN: {tr(latestQuestion.answer_ko ?? "")} ({t("demo.chefAnswerEn")})
                               </div>
                             )}
                           </div>
