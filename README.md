@@ -12,20 +12,20 @@ before anything is sent, the worker gets a **large-type checklist in Vietnamese 
 gloss (the source-language original is shown only in 한국어 UI mode), and must pass a **teach-back (read-back)
 check** before the manager sees **"Understanding confirmed ✅"**.
 
-**100% English EN mode (default).** With the default `EN` UI language, `/`, `/demo`, `/manager` and `/worker`
-show **zero Hangul** — the only exception is the `한국어` label of the `EN | 한국어` toggle (verified by a
+**100% English EN mode (default).** With the default `EN` UI language and the default English seed, `/`, `/demo`,
+`/manager` and `/worker` show **zero Hangul** in the verified test flow — the only exception is the `한국어` label of the `EN | 한국어` toggle (verified by a
 Playwright DOM scanner: 190 E2E checks, 33 scans, 0 leaks). Data language and UI language are separate: the
 default seed is English, the public `POST /api/demo/reset` always restores the **English** seed (the Korean
 `{"lang":"ko"}` seed is operator-token only on the hosted app and open only on a local file store), and
 switching the UI language never resets data. `*_ko` field names hold the source-language text (`tasks.source_lang` =
-`ko`|`en`). English-source instructions run on the deterministic rule engine; Amazon Bedrock assists the
-Korean-source path only (said so honestly in the "What AWS did" trace).
+`ko`|`en`). English-source instructions run on the deterministic rule engine; Amazon Bedrock is configured for the
+Korean-source path only and currently falls back to the deterministic rules (the account's on-demand quota is 0; said so honestly in the "What AWS did" trace).
 
 > ### ⚡ Try the 15-second aha demo — live now
 > **Live app (AWS Amplify Gen 3):** https://kitchenbridge.amplify.app → **`/demo`** → press **"⚡ Start the 15-second aha demo"**.
-> **UI language:** English by default (`EN`) for the global AWS Amplify Your Ideas judges — flip **`EN | 한국어`** in the header (top right) to switch the whole UI to Korean instantly (cookie + localStorage + `?ui=en|ko`). The Korean chef instructions and the Vietnamese/Chinese worker checklists stay as written, paired with plain-English glosses in EN mode.
-> Preview: https://preview-7uxr--kitchenbridge.amplify.app · local: `npm install && npm run dev` → `/demo`.
-> The live demo's **"Wrong answer caught"** timer measured **1.1 s** from submitting the wrong answer to the re-explanation in the recorded live run. The local E2E report (`screenshots/e2e-report.json`) keeps the timer text from that run.
+> **UI language:** English by default (`EN`) for the global AWS Amplify Your Ideas judges — flip **`EN | 한국어`** in the header (top right) to switch the whole UI to Korean instantly (cookie + localStorage + `?ui=en|ko`). In EN mode the seeded chef instructions are English (the Korean originals appear only in the operator-seeded 한국어 demo); the Vietnamese/Chinese worker checklists stay as written, paired with plain-English glosses.
+> Local: `npm install && npm run dev` → `/demo`. (The earlier preview URL is not maintained.)
+> The live demo's **"Wrong answer caught"** timer measured **1.1 s** from submitting the wrong answer to the re-explanation in the recorded live run; the live 1.1 s measurement and waveform checks are recorded in `deliverables/video-assets/verification/VERIFICATION.md` (the local E2E report `screenshots/e2e-report.json` covers local round-trip timings only).
 > The live deployment runs on Amplify Data API (PostgreSQL 17 + RLS, server-side SigV4) with the deterministic engine (the Bedrock integration is connected, but the account's on-demand Bedrock quota was 0 at submission, so every live LLM call falls back to the rules engine; English instructions are always deterministic).
 
 <p align="center">
@@ -36,7 +36,7 @@ Korean-source path only (said so honestly in the "What AWS did" trace).
 
 - **Closed loop, not one-way translation** — a worker cannot tick a checklist item until their own read-back passed (`readback_required`, plus a DB trigger: *"이해를 확인받지 않은 사람은 체크할 수 없습니다"*). Completion = every item checked **and** every checker confirmed.
 - **Server-side grading** — read-back answer keys (`correct`, `explain`) never leave the server; every API response is stripped by `publicTask()`/`publicState()`. Wrong answers return a simpler re-explanation and reshuffle the options.
-- **AI grounding guard with a visible diff** — an untrusted LLM draft is compared token-by-token with the Korean source; invented ingredients/times/locations are struck through in red before anything reaches a worker.
+- **AI grounding guard with a visible diff** — an untrusted LLM draft is compared token-by-token with the source (English or Korean); invented ingredients/times/locations are struck through in red before anything reaches a worker.
 - **Fail-closed safety** — allergy conflicts, unspecified allergens, ambiguous units/times (`박스`, `솥`, `6시 전`, `적당히`) and back-translation mismatches all block sending (HTTP 409) until the manager resolves them.
 - **Per-worker understanding** — confirmations, attempts and checklist ticks are per worker (`worker_id`), shown on the manager screen with a QR code for instant worker-screen entry on a phone.
 
@@ -46,7 +46,7 @@ Amazon Bedrock (adapter; live fallback to the deterministic engine) · Amazon Po
 
 > **Demo Kitchen notice:** every store, worker, and scenario in this repository is **fictional / synthetic**
 > (e.g. "Demo Kitchen", "Nguyễn Văn A (가상)"). No real store, person, or incident is depicted.
-> All performance numbers are local test measurements; operating costs are public list-price estimates.
+> All performance numbers are live and local test measurements; operating costs are public list-price estimates.
 
 ---
 
@@ -110,7 +110,7 @@ confirmation a required, visible step.
    - **You cannot tick before you understand**: `POST /api/tasks/:id/check` returns **409 `readback_required`** unless that worker's own read-back passed (and the SQL trigger `task_checks_confirmation_guard` enforces the same rule in PostgreSQL).
    - The scripted `/demo` buttons use a **server-side auto-answer mode** (`mode: "wrong_first" | "correct"`) that is honored only for server-seeded demo tasks inside a demo store (`seeded && store.demo`, can be switched off with `KITCHENBRIDGE_DEMO_AUTO=0`). Manager-typed instructions can never be auto-answered.
 5. **Bidirectional questions**
-   - Worker asks in Vietnamese/Chinese → manager sees the Korean translation and answers → the worker gets the
+   - Worker asks in Vietnamese/Chinese → manager sees it in the chef's language (English for an English-source instruction) and answers → the worker gets the
      answer translated back into their language.
 6. **Completion & shift hand-over**
    - Worker ticks big checklist rows (≥ 44 px touch targets, **action icons** 🔪🍲💧🥣🥡🧽) — one tick per item records **who (`worker_id`) and when (`at`)**. Manager sees the per-worker panel (`Nguyễn Văn A (demo) · 2/3 done`), an offline **QR code** to open the worker screen on a phone (`/api/qr`), and the read-back history.
@@ -237,7 +237,7 @@ The current reference set is the **40 English-mode captures** (`screenshots/en-*
 | Structured parsing & translation | Deterministic rules (`parser.ts` / `parser-en.ts`, `translate.ts`) | Same rules **+ Bedrock** adapter when `BEDROCK_REGION` & `BEDROCK_MODEL_ID`/`AI_MODEL_ID` are set (`bedrock.ts`) — every LLM output is zod-validated, grounding-guarded and back-translation-verified, otherwise dropped. At submission time the account's Bedrock on-demand quota was 0, so live requests fall back to the deterministic engine (`parser=deterministic`); English instructions are always deterministic |
 | State | JSON file `.data/state.json` (`FileStore`) | `DATA_BACKEND=amplify` → Amplify Data API with RLS (`amplify-data.ts`) |
 | Chinese listening | Browser Web Speech API (zh-CN) → large-text notice | Amazon Polly `cmn-CN` (`Zhiyu`) via `/api/speech/polly` (live), Web Speech fallback if the call fails |
-| Health check | File store ping | Real Data API query on `stores` (counts as backend usage — avoids the 7-idle-day pause) |
+| Health check | File store ping | Real Data API query on `stores` (counts as backend usage — intended to keep the backend awake) |
 
 ---
 
@@ -411,7 +411,7 @@ Written from the **aws-amplify skill (v3)** guidance — see [`docs/agent-toolki
 **Live now (deployed 2026-12-18, region `ap-southeast-2` — the account's organization SCP permits `amplifygen3` only in this Region; `ap-northeast-2` is not an Amplify Gen 3 Region):**
 
 - Production: **https://kitchenbridge.amplify.app** · backend `https://kitchenbridge.backend.amplify.app`
-- Preview: **https://preview-7uxr--kitchenbridge.amplify.app** · backend `https://source-upload-05c5db--kitchenbridge.backend.amplify.app`
+- Preview: not maintained (the earlier preview deployment is not kept in sync; production is the source of truth)
 - AWS account `676098389252` · app `kitchenbridge` · Bedrock integration `kb_bedrock` (`apac.amazon.nova-lite-v1:0` → `BEDROCK_REGION=ap-southeast-2`, `BEDROCK_MODEL_ID=apac.amazon.nova-lite-v1:0`)
 - Env vars (both envs): `DATA_BACKEND=amplify`, `POLLY_REGION=ap-southeast-2`, `POLLY_ZH_VOICE=Zhiyu`, `TRANSCRIBE_REGION=ap-southeast-2` (this last one only feeds the 501 stub — voice input is roadmap; text input is always available)
 - `GET /api/health` on production: `200` · `dataBackend: "amplify-data-api"` · `auth: "sigv4"` · `initialized: true` · `tasks: 4` · `ai.engine: "bedrock"` (configured; live calls fall back to deterministic) · `polly.configured: true`
@@ -468,7 +468,7 @@ Notes (verified on the live deployment, 2026-12-18):
   file store is not durable, so a hosted environment sets `DATA_BACKEND=amplify` rather than relying on `.data/state.json`.
 - **Basic-plan backend pause:** Amplify Basic backends pause after **7 idle days**, 100 BCU-hours/month, or 1 GiB DB.
   `/api/health` performs a real Data API SELECT (`stores`, `members`, `tasks`) via SigV4 and counts as backend activity.
-  **`.github/workflows/keepalive.yml`** pings `https://kitchenbridge.amplify.app/api/health` twice a day (00:00 and 12:00 UTC = 09:00 and 21:00 KST) during judging and **exits non-zero** if the response is not HTTP 200, `ok: true`, `initialized: true` and `tasks >= 4` — so a pause or a degraded backend shows up as a failed workflow run. Check monthly BCU usage with `aws amplifygen3 app get --app kitchenbridge`.
+  **Backend health monitoring** is an external scheduled health check, twice daily (09:00/21:00 KST); first scheduled execution pending verification. It calls `https://kitchenbridge.amplify.app/api/health` during judging and expects HTTP 200, `ok: true`, `initialized: true` and `tasks >= 4` — so a pause or a degraded backend is flagged. (No GitHub Actions workflow ships in this repository — the connected GitHub App lacks the `workflows` permission; the external scheduler is what actually runs the check.) Check monthly BCU usage with `aws amplifygen3 app get --app kitchenbridge`.
 
 ---
 
@@ -532,15 +532,15 @@ Notes (verified on the live deployment, 2026-12-18):
 ## Operating cost estimate
 
 > **All figures below are estimates** (public list-price order of magnitude, 2026-12) and are **not measured**
-> — at submission time the account's Bedrock on-demand quota was 0, so live Bedrock calls were 0 and Cost
+> — at submission time the account's Bedrock on-demand quota was 0, so successful live Bedrock inferences: 0 and Cost
 > Explorer has no Bedrock/Polly volume to read yet. Bedrock is **not** part of the AWS Free Tier.
 
 | Item | Assumption | Monthly estimate |
 |---|---|---|
 | Amplify Hosting (Basic/free plan) | 1 store demo, low traffic, SSR within free tier (5 vCPU-hrs / storage) | **$0** (within Free tier; pay-as-you-go above) |
-| Amplify backend (Basic/free plan) | PostgreSQL 17 1 GiB, 100 BCU-hours/month, kept alive by the daily `/api/health` ping (`.github/workflows/keepalive.yml`) | **$0** |
+| Amplify backend (Basic/free plan) | PostgreSQL 17 1 GiB, 100 BCU-hours/month, kept alive by an external scheduled health check, twice daily (09:00/21:00 KST); first scheduled execution pending verification — it calls `/api/health` | **$0** |
 | Amazon Bedrock — Amazon Nova Lite (if enabled) | 4–5 calls per instruction ≈ 8–12k input + 2–3k output tokens → ~**$0.001–0.002 / instruction**; 30 instructions/day × 30 days = 900/month | **~$1–2 / store** (estimate; $0 while quota is 0) |
-| Amazon Polly (zh only, neural, $16 / 1M chars) | ~300–600 chars per instruction, 60 listens/day → ~**54k–108k chars/month** without cache = **$8.64–$17.28**; with per-task mp3 cache (30 tasks/day × ≤2 languages × 300–600 chars × 30 days = 27k–54k chars/month) → **$4.32–$8.64** | **$8.64–$17.28** (no cache) · **~$4–9** (with task-level cache) |
+| Amazon Polly (zh only, neural, $16 / 1M chars) | ~300–600 chars per instruction, 60 listens/day × 30 days → **540k–1,080k chars/month** without cache (current implementation) = **$8.64–$17.28**; a per-task mp3 cache (Mandarin audio synthesized once per task: 30 tasks/day × 300–600 chars × 30 days = **270k–540k chars/month**) is a possible saving, not implemented | **$8.64–$17.28** (no cache, current) · **~$4–9** (with task-level cache — possible saving) |
 | **Total** | 1 store, 30 instructions/day | **≈ $10–20 / month** (mostly Polly; Bedrock ~$1–2 if enabled) |
 
 Guardrails: AWS Budgets alerts at **$5 / $20** (roadmap: set them in the console), `/api/health` shows engine mode,
@@ -598,7 +598,6 @@ kitchenbridge/
 ├─ seed.sql                            # optional sample rows for `local backend seed`
 ├─ next.config.ts · tsconfig.json · postcss.config.mjs · package.json
 ├─ .env.example · .gitignore · LICENSE (MIT) · README.md
-├─ .github/workflows/keepalive.yml     # daily /api/health ping (twice a day, fails on non-200 / uninitialised)
 ├─ docs/
 │  ├─ agent-toolkit-proof.md           # skill install proof (contest requirement #1) + live deployment status
 │  ├─ article-draft.md                 # Builder Center article draft ≥500 words (all 7 required items)
@@ -611,7 +610,7 @@ kitchenbridge/
 │  ├─ demo-video-script.md             # <3 min demo video script (timed, verbal competition mention)
 │  └─ skill-proof/                     # raw CLI logs (environment versions, add-skill output)
 ├─ deliverables/
-│  ├─ kitchenbridge-demo-en.mp4        # English demo video v3 (2:54, recorded live on qjg31u08s1)
+│  ├─ kitchenbridge-demo-en.mp4        # English demo video v3 (2:54, recorded live on qjg31u08s1) + 1.7 s live Zhiyu excerpt (147.30–149.00 s)
 │  └─ video-assets/                    # narration, timeline, schedule, verification keyframes
 ├─ screenshots/                        # 40 EN E2E screenshots (1440 / 390) + e2e-report.json (+ KO-era archive)
 ├─ scripts/
@@ -719,9 +718,9 @@ with a P0 list; every P0 is now implemented: see
   (keyframe-05 re-extracted at **129.0 s**, audio checks, copy-fix note).
 - **Video verification:** keyframe-05 = the actual BLOCKED frame at 129.0 s; audio re-checked for the contest-name
   narration (1.3–15.4 s) and the Polly segment (140.7–147.1 s) — narration present, aligned and audible; note the
-  video's audio track is the English narration (Playwright captures no page audio, so the Zhiyu voice itself is not mixed in).
+  video's audio track is the English narration plus a 1.7 s excerpt of the live Polly Zhiyu mp3 at 147.30–149.00 s (retrieved from the live `/api/speech/polly` for the same Chinese checklist after recording; Playwright captures no page audio, so it is not the page's own playback).
 - **Secret scan:** gitleaks 8.30.1 full history — 0 findings.
-- **Keep-alive:** `.github/workflows/keepalive.yml` pings `/api/health` twice a day and fails loudly if the backend is not healthy/initialised.
+- **Keep-alive:** external scheduled health check, twice daily (09:00/21:00 KST); first scheduled execution pending verification — it calls `/api/health` during judging and flags an unhealthy backend.
 
 ## Storytelling kit (demo video script · Builder Center article)
 
@@ -733,7 +732,7 @@ with a P0 list; every P0 is now implemented: see
 
 ## Limitations & roadmap
 
-- **Live deployment (2026-12-18)** — https://kitchenbridge.amplify.app (production) and https://preview-7uxr--kitchenbridge.amplify.app (preview) run on AWS Amplify Gen 3 in `ap-southeast-2`. Both migrations, `bootstrap_store()` and the Data API were exercised on the live backend (`/api/health` → `200`, `dataBackend: "amplify-data-api"`, `initialized: true`). Verified live: `/demo` full loop (ambiguity block → clarify → send → vi read-back wrong → re-explain → pass → question/answer → done), Grounding Diff guard, manager ambiguity block + per-worker QR, worker vi/zh checklists, server-graded read-back and `task_checks` ticks (screenshots `screenshots/live-*.png`).
+- **Live deployment (2026-12-18)** — https://kitchenbridge.amplify.app (production) runs on AWS Amplify Gen 3 in `ap-southeast-2` (the earlier preview deployment is not maintained). Both migrations, `bootstrap_store()` and the Data API were exercised on the live backend (`/api/health` → `200`, `dataBackend: "amplify-data-api"`, `initialized: true`). Verified live: `/demo` full loop (ambiguity block → clarify → send → vi read-back wrong → re-explain → pass → question/answer → done), Grounding Diff guard, manager ambiguity block + per-worker QR, worker vi/zh checklists, server-graded read-back and `task_checks` ticks (screenshots `screenshots/live-*.png`).
 - **Amazon Bedrock live calls blocked by account quota** — integration `kb_bedrock` is connected (`BEDROCK_REGION=ap-southeast-2`, `BEDROCK_MODEL_ID=apac.amazon.nova-lite-v1:0`) and the session policy allows `bedrock:InvokeModel`, but the account's on-demand quota in `ap-southeast-2` is **0** for every model (`ThrottlingException: Too many tokens per day`; `us-east-1` answers “account is currently being verified”). The AI layer fails closed to the deterministic engine; `/api/health` shows `ai.engine: "bedrock"` because the integration is configured, not because a token was served.
 - **Amazon Polly is live** — role permissions `full` grants `polly:SynthesizeSpeech`; `POLLY_REGION=ap-southeast-2`, `POLLY_ZH_VOICE=Zhiyu` (neural, cmn-CN). The Chinese worker screen shows `Playing Amazon Polly (cmn-CN)`; Web Speech is only a fallback if a Polly call fails. Vietnamese has no Polly voice (device voice only).
 - **Hosted demo Data API auth is server-side SigV4 `service_role`** (no 15-minute JWT to expire; see Deploy notes). Per-user Amplify Auth sign-in and per-request JWTs are
@@ -749,8 +748,8 @@ with a P0 list; every P0 is now implemented: see
   (auto confirmations are labelled `demo auto`) and can be disabled with `KITCHENBRIDGE_DEMO_AUTO=0`.
 - **Amplify SSR is serverless** — a plain file store (`.data/state.json`) is not durable there; a hosted environment sets
   `DATA_BACKEND=amplify`, and `/api/health` performs a real Data API SELECT via SigV4 so it keeps the Basic backend awake.
-  The repository's `.github/workflows/keepalive.yml` calls that health endpoint twice a day during judging and fails on
-  an unhealthy or uninitialised response.
+  An external scheduled health check calls that health endpoint twice daily (09:00/21:00 KST); first scheduled execution pending verification, and it flags an
+  unhealthy or uninitialised response.
 - **Demo timer** — the live demo's "Wrong answer caught" timer measured **1.1 s** (submit → re-explanation) in the
   recorded run; the local E2E timer is a local round-trip, not AI/LLM latency. All costs are public list-price **estimates** (not measured).
 - **Voice input (Amazon Transcribe) is not implemented** (roadmap) — the route answers 501 and the UI does not offer voice input; text input is always available.

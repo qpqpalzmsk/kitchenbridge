@@ -1,6 +1,6 @@
 # KitchenBridge — live AWS Amplify Gen 3 deployment evidence (2026-12-18 → 2026-12-19)
 
-> **Latest production deploy (100% English EN mode, 2026-12-19):** `qjg31u08s1` (git `0ebcde4`), preceded by `stpv0zf1jg` (git `486b304`). See the last section.
+> **Latest production deploy (100% English EN mode, 2026-12-19):** `0gdtus5beo` (P0 copy-fix, git `7198922`), preceded by `qjg31u08s1` (git `0ebcde4` — the deployment the demo video was recorded on), `stpv0zf1jg` (git `486b304`). See the last sections.
 
 All facts below were observed on the live AWS account `676098389252` (region `ap-southeast-2`, Sydney).
 Screenshots are in `screenshots/live-*.png`.
@@ -12,7 +12,7 @@ Screenshots are in `screenshots/live-*.png`.
 | App URL | https://kitchenbridge.amplify.app | https://preview-7uxr--kitchenbridge.amplify.app |
 | Backend URL | https://kitchenbridge.backend.amplify.app | https://source-upload-05c5db--kitchenbridge.backend.amplify.app |
 | Environment | `production` (branch `production`) | `preview` (branch `source-upload`) |
-| Final deployment | `xggm3h7wsv` (SUCCEEDED) | `8kc35v64sb` (SUCCEEDED) |
+| Initial deployment (2026-12-18) | `xggm3h7wsv` (SUCCEEDED) — initial deploy only; latest production deployment is `0gdtus5beo` (see last sections) | `8kc35v64sb` (SUCCEEDED) — initial preview deploy |
 
 - App: `kitchenbridge`, ARN `arn:aws:amplifygen3:ap-southeast-2:676098389252:app/kitchenbridge`, created 2026-12-18 21:57 KST.
 - Region notes: `ap-northeast-2` — "Amplify is not available in the ap-northeast-2 Region"; `us-east-1` / `us-west-2` — `amplifygen3:ListApps` denied by an organization SCP (`p-hz7w7pla`). `ap-southeast-2` works and is the console default.
@@ -74,7 +74,7 @@ Screenshots are in `screenshots/live-*.png`.
   is 0 in `ap-southeast-2`; `us-east-1` answers `AccessDeniedException: Your account is currently being verified`).
   The AI layer is fail-closed: every call falls back to the deterministic engine and the product works end-to-end.
   `/api/health` reports `ai.engine: "bedrock"` because the integration env vars are configured, not because a token was served.
-- **Amazon Polly is denied by the scoped session policy** — direct `polly:SynthesizeSpeech` with account credentials works
+- **Amazon Polly is denied by the scoped session policy** *(resolved 2026-12-18 23:55 — see below: “Amazon Polly enabled live (full role permissions)”)* — direct `polly:SynthesizeSpeech` with account credentials works
   (Zhiyu / neural / cmn-CN, 14 KB mp3 locally), but deployed code runs under the environment role in the default
   `scoped` mode: `not authorized to perform: polly:SynthesizeSpeech because no session policy allows the polly:SynthesizeSpeech action`.
   `/api/speech/polly` returns 502 `polly_failed`; the UI falls back to browser Web Speech. Enabling it requires
@@ -239,11 +239,25 @@ implemented and the production app was redeployed.
 ### Video verification (no re-render)
 - `keyframe-05-guard-blocked.png` re-extracted at **129.0 s** — shows “BLOCKED — content not in the source
   (fail-closed)”, “Ingredient not in the source ‘pork’”, 6 of 11 blocked (the old 124.7 s grab was “Not checked yet…”).
-- Audio re-check (ffmpeg + numpy): 174.32 s AAC 48 kHz stereo. Contest-name narration c1a **1.3–15.4 s**
-  (RMS −20.5 dBFS, peak −4.7 dBFS, correlation 1.000 with `narration/c1a.mp3` at 1.26 s); Polly-segment narration
+- Audio re-check on the v3 build (ffmpeg + numpy): 174.32 s AAC 48 kHz stereo. Contest-name narration c1a **1.3–15.4 s**
+  (RMS −20.5 dBFS, peak −4.7 dBFS, correlation 1.000 with `narration/c1a.mp3` at 1.26 s); Polly-narration segment
   c5d **140.7–147.1 s** (RMS −22.6 dBFS, peak −5.1 dBFS, correlation 1.000 at 140.72 s; per-second RMS −21.7…−24.5 dBFS,
-  no dropout). The film’s audio is the 17 English narration mp3s only (Playwright captures no page audio) — the Zhiyu
-  voice itself is not mixed in. `schedule.json checks.faststart` → true (`ftyp(0) → moov(32) → free(133905) → mdat(133913)`).
+  no dropout). `schedule.json checks.faststart` → true (`ftyp(0) → moov(32) → free(133905) → mdat(133913)`).
+
+### Zhiyu voice mixed into the demo video — 2026-12-19 03:30–03:40 KST
+- `POST https://kitchenbridge.amplify.app/api/speech/polly` → **200**, `content_type: audio/mpeg`, `voice: "Zhiyu"`,
+  99,692 bytes, **16.608 s** mp3, with the same Chinese checklist the `/demo` onion-kimchi worker screen sends
+  (111 chars: peanut-allergy banner + 2 steps). Saved as `deliverables/video-assets/narration/polly-zhiyu-live.mp3`
+  (+ `polly-zhiyu-live.request.json`, the exact request).
+- **First 1.70 s** mixed into the previously silent **147.30–149.00 s** gap between c5d and c6a (fade in 0.04 s,
+  fade out 0.12 s, gain 0 dB) with `scratch/mix_zhiyu_v4.py`. Video stream **not re-encoded** (`-c:v copy`; H.264
+  packet MD5 `c4b705c03ea1ddd0e1139d25d680b050`, 4,358 frames, identical to v3); AAC audio re-muxed
+  (192k, 48 kHz stereo, `+faststart`). Output: **174.324 s**, 11,964,745 bytes, sha256
+  `96a9834d224d706abc1af2c783bfb49a82040c01ca7a33ee97dc3e9f4c45d594`; atom order `ftyp(0) → moov(32) → free(133,905) → mdat(133,913)`.
+- Insert window measured: RMS **−22.8 dBFS**, peak **−8.7 dBFS**; FFT cross-correlation with the mp3's first 1.70 s =
+  **1.000** (fade-free interior) at 147.30 s. c1a / c5d / c6a still correlate 0.9999 / 0.9994 / 0.9998 (AAC re-encode
+  only; residual outside 147.25–149.05 s is −60 dB RMS vs −22 dB signal). `schedule.json.polly_insert` records it;
+  `VERIFICATION.md` updated.
 
 ### Production deployment `0gdtus5beo` (2026-12-19 03:45 KST)
 - `aws amplifygen3 deploy --app kitchenbridge --env production --region ap-southeast-2` → **DeploymentID
@@ -264,14 +278,6 @@ implemented and the production app was redeployed.
   aha demo”, “1.1 s in the recorded run”; old “A wrong answer is caught in 15 seconds” is gone.
   Hangul in SSR HTML of `/`, `/demo`, `/manager`, `/worker` = only the `한국어` toggle label (3 occurrences each, 0 leaks).
 
-### Keep-alive ping (`.github/workflows/keepalive.yml`)
-- Workflow prepared: cron `0 0,12 * * *` (09:00 / 21:00 KST) + `workflow_dispatch`; `curl` GET
-  `https://kitchenbridge.amplify.app/api/health` and **exits non-zero** unless HTTP 200 with `ok=true`,
-  `initialized=true`, `db.ok=true`, `tasks >= 4`. Logic dry-run against the live endpoint → pass (`ok=True
-  initialized=True db.ok=True tasks=4`).
-- **Blocker:** pushing the workflow file was rejected by GitHub — “refusing to allow a GitHub App to create or update
-  workflow `.github/workflows/keepalive.yml` without `workflows` permission” (the connected GitHub App lacks the
-  Workflows permission). The commit `7198922` was pushed without `.github/`; the file remains in the local working
-  tree (`projects/kitchenbridge/.github/workflows/keepalive.yml`) and still needs to be added to `main` (enable the
-  Workflows permission for the Pickle GitHub connection and push, add it on GitHub, or register a workspace
-  scheduled action as an alternative).
+### Keep-alive ping — external scheduled health check (not a repository workflow)
+- **Actual operation:** an **external scheduled health check, twice daily (09:00/21:00 KST); first scheduled execution pending verification**. It is the workspace scheduled action `scheduled-actions/🫀-kitchenbridge-헬스-핑` (registered 2026-12-18T18:18:04Z, `next_run_at` 2026-12-19T00:02:00Z = 09:02 KST), which calls `GET https://kitchenbridge.amplify.app/api/health` and expects HTTP 200 with `ok=true`, `initialized=true`, `db.ok=true`, `tasks >= 4`; a failed or anomalous observation opens a run and flags it to the operator.
+- **No GitHub Actions workflow ships in this repository.** Pushing `.github/workflows/keepalive.yml` was rejected by GitHub — “refusing to allow a GitHub App to create or update workflow `.github/workflows/keepalive.yml` without `workflows` permission” (the connected GitHub App lacks the Workflows permission); `.github/` is 404 on `main`, and the file remains only in the local working tree (`projects/kitchenbridge/.github/workflows/keepalive.yml`). A GitHub-side workflow is an optional redundancy only after it is added via the GitHub web UI or the Workflows permission is enabled; the external scheduler is what actually runs the check today.

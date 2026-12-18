@@ -1,0 +1,16 @@
+{
+  "endpoint": "POST https://kitchenbridge.amplify.app/api/speech/polly",
+  "request": {
+    "text": "过敏: 过敏：花生 — 绝对禁止使用或出品含花生的菜品。\n1. 洋葱 2箱 (20公斤) 切片, 2箱 (20公斤), 18:00 前, 冰箱第2层\n2. 泡菜汤 1锅 (30份) 煮, 1锅 (30份), 18:00 前",
+    "lang": "zh"
+  },
+  "response": {
+    "ok": true,
+    "content_type": "audio/mpeg",
+    "voice": "Zhiyu",
+    "audio_bytes": 99692,
+    "duration_s": 16.608
+  },
+  "saved_as": "polly-zhiyu-live.mp3",
+  "note": "zh checklist that the /demo onion-kimchi worker screen (/worker?task=<id>&lang=zh) sends to Polly; retrieved 2026-12-19 ~03:32 KST from the live deployment 0gdtus5beo. The video uses its first 1.70 s (147.30–149.00 s)."
+}

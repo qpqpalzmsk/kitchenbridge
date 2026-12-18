@@ -252,7 +252,7 @@
   ],
   "ffprobe": {
     "duration": 174.324,
-    "size": 11920632,
+    "size": 11964745,
     "video": {
       "codec_name": "h264",
       "codec_type": "video",
@@ -275,5 +275,22 @@
     "video_h264_yuv420p_1440x900": true,
     "audio_aac_48k": true,
     "faststart": true
+  },
+  "polly_insert": {
+    "source": "POST https://kitchenbridge.amplify.app/api/speech/polly {text: <zh checklist of the /demo onion-kimchi task>, lang: \"zh\"} → 200 audio/mpeg voice Zhiyu (cmn-CN, neural)",
+    "file": "deliverables/video-assets/narration/polly-zhiyu-live.mp3",
+    "mp3_duration": 16.608,
+    "mp3_bytes": 99692,
+    "insert_start": 147.3,
+    "insert_end": 149.0,
+    "insert_duration": 1.7,
+    "fade_in": 0.04,
+    "fade_out": 0.12,
+    "gain_db": 0.0,
+    "gap_between": [
+      "c5d (ends 147.127)",
+      "c6a (starts 149.131)"
+    ],
+    "mix": "mono Zhiyu clip added to both stereo channels of the existing 48 kHz narration track; video stream -c:v copy (packet MD5 unchanged); AAC 192k 48 kHz stereo; +faststart"
   }
 }

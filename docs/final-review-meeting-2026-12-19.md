@@ -203,3 +203,138 @@
 - 라이브 재배포·커밋·푸시 미실행.
 - `AI 3인방 회의룸`(bedf3af9…)·`수익 대시보드`(37c466de…) 미니앱에 이 회의 결과 반영 완료.
 - 브라우저 세션 종료(`browser_close`).
+
+---
+
+## 8. P0 수정본 3인 최종 사인오프 회의 (2026-12-19 03:20–03:45 KST)
+
+- **참석:** 매트(PM·의장·기록) · ChatGPT(CMO, <https://chatgpt.com/c/6b256488-4958-83ec-b272-4c21d6359f6c>) · Claude(CTO, <https://claude.ai/chat/fbae87de-5df6-3adb-ba1a-1574f8821586>)
+- **방식:** 1라운드 독립 확인(첨부: `final-signoff-brief.md`, `article-draft.md`(2,195단어), `README.md`(778줄), `live-deploy-evidence.md`, `VERIFICATION.md`, `keyframe-05-guard-blocked.png`(129.0 s 새 프레임)) → 2라운드 서로의 1라운드 요지 교차검증 → PM 최종 정리
+- **브리프:** [`docs/final-signoff-brief.md`](final-signoff-brief.md)
+- **검수 대상 스냅샷:** 2026-12-19 03:30 KST — 라이브 <https://kitchenbridge.amplify.app> 프로덕션 **`0gdtus5beo`**(git `7198922`), GitHub 공개 `main` **`d7b7cd0`**, 영상 v3 174.32초(재렌더 없음, 녹화 시점 `qjg31u08s1`), 아티클 2,195단어, 워크스페이스 예약 작업 `scheduled-actions/🫀-kitchenbridge-헬스-핑` 등록 완료(`next_run_at 2026-12-19T00:02:00Z` = 09:02 KST)
+- **질문:** "이전 회의의 P0 전건이 실제로 해소되어 이제 **무조건 GO**(YouTube 업로드 + Builder Center 최종 제출)해도 되는가?"
+
+### 8.0 최종 판정 — **조건부 GO → P0 완료 후 GO** · 양측 만장일치
+
+> **무조건 GO는 아니다.** 이전 회의 P0 9건 중 **7건은 해소 확인**(라이브 카피·재배포 `0gdtus5beo`, `/api/demo/reset` 보호 실측, keyframe-05 129.0 s 실제 BLOCKED 프레임, gitleaks 0, tsc·28/28·E2E 190/190, Transcribe/절대 표현 제거, Bedrock 정직 표기, faststart flag). 그러나 P0 수정본에서 **문서 사실 불일치 5건**(Polly 글자 수 10배 오류, 존재하지 않는 GitHub Actions 워크플로 서술, README 구버전 잔여 문장, `live-deploy-evidence.md` 자체 모순, 사소한 권한·fallback 문구)이 새로 발견되거나 남아 있고, **사람이 직접 들어야 하는 청취 2건**(영상 대회명·라이브 Polly 실제 재생)과 **예약 작업 첫 실행 확인(09:02 KST)**·**YouTube 공개 제출 게이트**가 아직 실행 전이다.
+>
+> - **재배포·영상 재렌더: 불필요**(양측 합의). 남은 P0는 **전부 문서 수정(docs 커밋, 약 30~45분)**과 확인 작업.
+> - **신규 기능 개발: 중단**(CMO). **아티클 압축(2,195단어): 현 상태 승인**, 제출 전 대규모 편집은 새 오류 위험이 있어 하지 않음(CTO).
+> - **양측 확답:** "P0(문서 5건 + 청취 2건 + 첫 예약 실행 확인 + 공개 제출 게이트)을 마치면 무조건 GO로 바꿔도 된다. 추가 검수 라운드 없이 대표님 승인 후 최종 제출에 동의한다."
+
+### 8.1 1라운드 — ChatGPT (CMO) 요지
+
+> **조건부 GO · 최종 정정 필요.** "이전 검수에서 지적한 핵심 문제는 대부분 해소됐습니다. 다만 수정된 문서에서 새로운 수치 오류와 운영 증빙 불일치를 발견했습니다. 아직 무조건 GO에는 동의하지 않습니다." (새 129.0 s keyframe의 `BLOCKED`·`6 of 11 blocked` 확인, 승인.)
+
+- **P0 ① Polly 비용표 10배 단위 오류** — 아티클 (e)·README 543행: 캐싱 없이 월 **54k–108k → 540k–1,080k 자**, 캐싱 가정 **27k–54k → 270k–540k 자**. 금액($8.64–17.28 / $4.32–8.64)은 정상. 캐싱은 "중국어 음성을 작업당 한 번만 합성한다는 가정"으로 명시하고, 실제 캐싱 미구현이면 향후 절감 가능성으로 구분.
+- **P0 ② 존재하지 않는 GitHub Actions 워크플로 서술** — 아티클·README·`live-deploy-evidence.md`를 실제 운영 방식으로 통일: "Backend health monitoring is scheduled twice daily through an external workspace scheduler. The first scheduled execution is pending verification." 예약 등록 완료 ≠ 정상 실행 완료 → 09:02 KST 첫 실행 결과·장애 알림 동작 확인 후 최종 사인오프 권장.
+- **P0 ③ README 증빙 문구 잔여 오류** — `All performance numbers are local test measurements`(49행) → 라이브·로컬 측정 모두 포함 / `The local E2E report … keeps the timer text from that run`(28행) → 라이브 1.1 s 증빙은 `VERIFICATION.md`로 연결(로컬 E2E와 혼용 금지) / `Bedrock assists the Korean-source path` → `is configured for …; currently falls back to deterministic rules` / `live Bedrock calls were 0`(535행) → 호출 시도는 있었으므로 `successful live Bedrock inferences: 0` / `zero Hangul`(16행) → EN 기본 시드·검증된 테스트 흐름에서의 결과로 한정.
+- **P0 ④ 영상 옛 카피·Polly 음원** — 재촬영 불요. YouTube 설명에 고지 필수: `#AWSAmplifyCompetition` / 스크립트 데모 + 촬영 후 카피 정정 / "Correction at 0:16–0:27: the 18.4% statistic covers wholesale, retail, accommodation and food services combined." / "1.1 s is wrong-answer detection latency, not the duration of the entire demo. The video contains English narration; the live Polly-generated Mandarin audio is not included." **파형 검증 ≠ 청취 검증** → 대회명 구두 언급 직접 듣기 + 최신 라이브에서 Polly 실제 중국어 재생 확인.
+- **P0 ⑤ 최종 공개 제출 게이트** — YouTube Public · 아티클 (g)에 실제 YouTube URL · 로그아웃 상태에서 영상·라이브·GitHub 접근 확인 · Builder Center 카테고리 `#workplace-efficiency` 적용 확인 · 공개 데모 유료 API 사용량 제한·운영 모니터링.
+- **P1(지금 손보면 좋은 것):** 아티클 2,195 → 1,600–1,800단어 압축(필수 아님) · (b) 제목 `The moment we stopped trusting the LLM blindly` → `The aha moment: treat every AI draft as untrusted input` · README 최상단 한국어 태그라인을 영문 아래로 · Budgets 알림·Polly 사용량 제한 · VERIFICATION faststart 오프셋 통일 · 데모 세션 분리(장기).
+
+### 8.2 1라운드 — Claude (CTO) 요지
+
+> **조건부 GO. 남은 P0는 전부 문서 수정이고 재배포는 필요 없습니다(30~45분).** "이전 P0 9건 중 실제로 해소된 것은 7건입니다. 다만 keepalive 서술, Polly 비용의 글자 수, README와 증빙 문서의 낡은 문장 때문에 새로 생기거나 남은 사실 불일치가 있습니다. 심사위원이 레포를 열면 바로 보이는 것들입니다. 그리고 영상은 YouTube에 올리고 나면 파일을 교체할 수 없으므로 Zhiyu 음성 문제는 업로드 전에 결정해야 합니다."
+- **해소 확인:** keyframe-05(BLOCKED·'pork'·6 of 11·초록 하이라이트), reset 보호 403 `lang_locked`·403 `cross_origin` 실측, gitleaks, 라이브 카피, Bedrock 정직 표기, Transcribe 삭제, faststart flag.
+- **P0 ① keepalive 서술 불일치** — 실제 핑은 워크스페이스 예약 작업, 레포에 `.github/workflows/keepalive.yml` 없음(`.github/` 404). “repository ships a workflow” 서술 위치: 아티클 (e) 비용표 행·Guardrails 문단 **2곳**, README **241·471·541·601·724·752행 6곳**. 해결: (a) 사용자가 GitHub 웹 UI에서 워크플로 파일을 직접 추가(그러면 기존 문장이 사실이 됨, 권장) 또는 (b) 문장을 "an external scheduled health check (09:00/21:00 KST); a GitHub Actions version is provided in `docs/keepalive.yml.example`"로 바꾸고 파일을 docs로 이동.
+- **P0 ② Polly 글자 수 10배 오류** — 60회/일 × 300~600자 × 30일 = **54만~108만 자**(표에는 54k–108k). 캐시 식의 `≤2 languages`는 CTO 본인 식 오류(Polly는 중국어만) — 올바른 식 30건 × 300~600자 × 30일 = **27만~54만 자, $4.32–8.64**. 금액은 맞고 글자 수·식만 틀림. 아티클 (e)·README 543행 수정.
+- **P0 ③ README에 EN 모드 이전 문장 잔존** — 26행(`The Korean chef instructions… stay as written` — EN 시드는 영어 지시문), 39행(`compared… with the Korean source` — 가드 데모는 영어 원문), 113행(`manager sees the Korean translation` — EN 원문이면 영어) · **preview URL 27·414·736행**은 삭제 또는 "not maintained" 표시(preview는 보호 장치 이전 옛 코드일 수 있음).
+- **P0 ④ `live-deploy-evidence.md` 자체 모순** — 3행 머리말 최신 배포 `qjg31u08s1`(실제 `0gdtus5beo`) · 15행 표 `Final deployment xggm3h7wsv` · 77–81행 "Known live limitations"에 "Polly is denied… UI falls back to Web Speech"가 해결 표시 없이 남음(114행 이후는 Polly live — 모순) → `(resolved 2026-12-18 23:55 — see below)` 표시·머리말 갱신.
+- **P0 ⑤ 배포 소스 "local working tree"(확인만)** — `git diff 7198922 d7b7cd0` 코드 0, `git status` untracked는 `.github/`뿐임을 확인 → 충분한 증거.
+- **운영 P0 ⑥ 예약 작업 알림 조건** — exit 2(관측 실패)에 알림이 가는지 불분명, 백엔드 정지 시 타임아웃·연결 실패로 나타나 그 경우를 놓칠 수 있음 → 타임아웃·5xx·연결 실패도 런이 열려 알림 가도록. 09:02·21:02 첫 두 번 실행 기록 확인(제출을 막는 조건은 아님).
+- **사람이 직접 듣기 P0:** 영상 c1a(1~15 s) 대회명, 최신 `0gdtus5beo` `/worker?lang=zh` Polly 실제 재생.
+- **업로드 후:** 아티클 (g)에 YouTube URL, 시크릿 창에서 영상·레포·라이브 3개 링크 확인.
+- **지금 바로 손볼 포인트(P1, 업로드 전 결정):** **Zhiyu 음성 믹싱(권장)** — 라이브 `/api/speech/polly`에서 같은 지시문 mp3를 받아 147.3–149.0 s 무음 구간에 Zhiyu 첫 ~1.7 s 삽입(또는 내레이션 끝 아래 −12 dB), `-c:v copy`로 오디오만 재생성(길이 174.32 s 유지, ~15분) · YouTube 설명에 "Recorded on deployment qjg31u08s1; home copy (statistic scope, wording) corrected afterwards on 0gdtus5beo." · 권한 문구에 "(via Amplify full role-permissions mode)" 덧붙임 · 아티클 "no Web Speech fallback" → "Web Speech only if a Polly call fails" · README 240행 "avoids the 7-idle-day pause" → "intended to keep… awake".
+- **P2:** 아티클 압축, README 한국어 인용, Budgets, 서버리스 인스턴스별 rate limit 표기, smoke 테스트 목록 19개 vs 28개 불일치, 심사 후 CLI Admin 키 비활성화, 세션 분리.
+
+### 8.3 2라운드 — 교차검증 합의
+
+- **CMO → CTO:** "전 항목 동의합니다. 추가 재배포나 전면 재렌더는 필요하지 않습니다. 다만 예약 작업의 실패 알림 구조가 확인됐더라도, 첫 예약 실행 성공까지는 검증해야 합니다."
+  - Zhiyu 음원 믹싱은 P1 유지 — 미포함 사실을 공개하면 현재 영상 제출에 동의. · Preview URL 삭제 권장(실격 사유 아님). · 아티클 2,195단어 현 상태 승인(추가 축약을 필수 조건으로 삼지 않음). · 추가 기능 개발 중단.
+  - **CMO 최종 판정:** `P0 완료 후 GO — CMO 승인`. "조건부인 이유는 제품 완성도 문제가 아니라 문서의 사실 일치, 첫 예약 실행 및 공개 제출 요건 확인이 남아 있기 때문입니다. 위 8개 항목의 완료 증빙이 확인되면 추가 검수 라운드 없이 대표님 승인 후 최종 제출에 동의합니다."
+- **CTO → CMO:** "모두 동의하고, P0를 마치면 GO입니다."
+  - 캐시는 "작업당 1회 합성 가정"으로 명시, 코드에 캐시가 실제 구현됐는지 미확인 → 표에는 **without cache(현재 구현)를 기준 금액**으로, 캐시는 possible saving으로 구분(중국어만 기준, ≤2 languages는 CTO 오류).
+  - keepalive 문구는 "external scheduled health check, twice daily; first run pending verification"으로 통일. 사용자 GitHub 웹 추가는 이중화 선택 사항(P1).
+  - `live Bedrock calls were 0` → `successful live inferences: 0` 정정 동의(호출 시도는 있었고 쓰로틀에 막힘). README 26·39·113행·preview URL도 같은 커밋.
+  - 파형 검증 ≠ 청취 검증 동의 — 사람이 직접 들어야 할 두 항목을 P0로 둠(영상 c1a 대회명, 최신 `0gdtus5beo` `/worker?lang=zh` Polly 실제 소리).
+  - 매트 확인(exit 2 → 첫 실패에 repair turn 열려 알림 / `7198922↔d7b7cd0` 코드 diff 0) 수용.
+  - **CTO 최종 판정:** "‘P0를 마치면 GO’ 판정에 동의합니다." 남은 조건은 P0 1~7 완료. 아티클 압축은 제출 전에 하지 말 것(방금 고친 수치가 다시 틀어질 위험). VERIFICATION.md 4행 faststart 오프셋(36/133,917)과 하단(32/133,913)을 이번 docs 커밋에서 한 줄로 통일(P2).
+- **YouTube 설명 고지문 초안(CTO, CMO 문안 통합):**
+  > #AWSAmplifyCompetition
+  > Scripted demonstration with synthetic scenarios and live server-side validation. Recorded on deployment `qjg31u08s1`; home copy was corrected afterwards on `0gdtus5beo` (0:16–0:27 statistic now labelled wholesale/retail, accommodation & food services). "1.1 s" is wrong-answer detection latency. Audio is English narration only; the in-app Amazon Polly (Zhiyu) playback is not in the soundtrack.
+
+### 8.4 최종 합의 P0 — 제출 전 완료 (전부 문서 수정·확인, **재배포 없음**)
+
+| # | 항목 | 대상/위치 | 조치 |
+|---|---|---|---|
+| 1 | **Polly 글자 수·캐시 식 정정** | 아티클 (e), README 543행 | without cache(현재 구현) **540k–1,080k 자/월** (60회/일×300–600자×30일) = $8.64–17.28 · 캐시는 "작업당 1회 합성(중국어만)" 가정 **270k–540k 자/월** (30건/일×300–600자×30일) = $4.32–8.64, 실제 캐시 미구현이면 possible saving으로 표기 · `≤2 languages` 삭제 · 합계 ≈ $10–20 유지 |
+| 2 | **keepalive 서술을 실제 운영 방식으로 통일** | 아티클 (e) 2곳, README 241·471·541·601·724·752행, `live-deploy-evidence.md` keep-alive 섹션 | "external scheduled health check, twice daily (09:00/21:00 KST); first scheduled execution pending verification" — 09:02 KST 첫 실행 성공 후 실제 결과로 갱신. (사용자가 GitHub 웹에서 워크플로 파일을 직접 추가하는 것은 선택·P1 이중화) |
+| 3 | **README 잔여 문장 정정** | README 16·26·28·39·49·113·240·535행 + preview URL 27·414·736행 | zero Hangul → EN 기본 시드·검증 흐름 한정 · Korean chef instructions → 영어 지시문 · Korean source → English source(가드) · Korean translation → English · All performance numbers → live+local · local E2E timer 문장 → VERIFICATION.md 연결 · Bedrock assists → configured…falls back · live Bedrock calls were 0 → successful live inferences: 0 · avoids → intended to keep… awake · preview URL 삭제 또는 "not maintained" |
+| 4 | **`live-deploy-evidence.md` 자체 모순 정리** | 3행 머리말, 15행 표, 77–81행 | 머리말 최신 배포 `0gdtus5beo`(git `7198922`) · 표의 `xggm3h7wsv`는 초기 배포임을 명시 · Polly denied 한계 항목에 `(resolved 2026-12-18 23:55 — see below)` 표시 |
+| 5 | **사소한 문구 정정** | 아티클, VERIFICATION.md 4행 | "no Web Speech fallback" → "Web Speech only if a Polly call fails" · 권한 문구에 "(via Amplify full role-permissions mode)" 병기(권장) · faststart 오프셋 32/133,913 기준으로 통일(P2) |
+| 6 | **사람이 직접 듣기(청취)** | 영상 c1a 1.3–15.4 s, 라이브 `0gdtus5beo` `/worker?lang=zh` | 대회명 구두 언급이 들리는지 직접 청취 · 최신 라이브에서 Polly(Zhiyu) 중국어 음성이 실제로 나는지 확인 (파형 상관 1.000은 대체하지 못함) |
+| 7 | **예약 작업 첫 실행 확인** | `scheduled-actions/🫀-kitchenbridge-헬스-핑` | **2026-12-19 09:02 KST** 첫 실행(그리고 21:02)이 quiet로 정상 확인되는지 확인. exit 2(관측 실패)도 스케줄 체크 계약상 첫 실패에 repair turn이 열려 매트에게 알림(타임아웃·5xx 커버) — 매트 확인 |
+| 8 | **공개 제출 게이트** | YouTube·아티클 (g)·Builder Center | YouTube **Public** 업로드 · 설명 첫 줄 `#AWSAmplifyCompetition` + §8.3 고지문 · 아티클 (g)에 실제 YouTube URL 추가 · 로그아웃(시크릿) 상태에서 영상·레포·라이브 3개 링크 확인 · Builder Center 카테고리 `#workplace-efficiency` 적용 확인 · 공개 데모 유료 API 사용량 제한·모니터링 |
+
+### 8.5 업로드 전에 결정할 마지막 포인트 (P1 — "지금 바로 손보면 좋은 것")
+
+1. **Zhiyu 음성 믹싱(CTO 권장, CMO는 고지하면 현 영상 제출 동의):** 내레이션은 "Amazon Polly reads the instruction aloud — the Zhiyu voice"라고 말하지만 중국어 음성은 한 번도 들리지 않음 → 연출처럼 들릴 수 있음. 라이브 `/api/speech/polly`에서 같은 지시문 mp3를 받아 147.3–149.0 s 무음 구간에 Zhiyu 첫 ~1.7 s 삽입(또는 내레이션 끝 아래 −12 dB). `-c:v copy`로 오디오만 remux → 길이 174.32 s 유지, faststart·길이 ffprobe 재확인, ~15분. 하지 않으면 현 영상 그대로 업로드 + VERIFICATION의 정직 표기·YouTube 고지 유지. **업로드 뒤에는 교체 불가라 지금 결정 필요.**
+2. **YouTube 설명 고지문**(§8.3 초안) — 옛 18.4% 라벨(0:16–0:27)·옛 /demo 헤드라인·1.1 s 감지 지연·영문 내레이션만 포함 사실.
+3. **아티클 압축(2,195 → 1,600–1,800단어):** CMO P1 제안이나 CTO는 제출 전 대규모 편집 반대, CMO도 2라운드에서 현 상태 승인 → **하지 않음.**
+4. **기타 P1:** (b) 제목 `The moment we stopped trusting the LLM blindly` → `The aha moment: treat every AI draft as untrusted input` · README 한국어 태그라인을 영문 아래로 · AWS Budgets $5/$20·Polly 사용량 제한 · faststart 오프셋 통일 · 세션 분리(장기).
+5. **P2:** smoke 테스트 목록 19개 vs 28개 불일치, 서버리스 인스턴스별 rate limit 표기, 심사 후 CLI Admin 키 비활성화.
+
+### 8.6 실행 순서 (양측 합의)
+
+1. (결정) Zhiyu 음성 믹싱 여부 → 하면 오디오 remux·재검증
+2. YouTube **Public** 업로드(설명 첫 줄 `#AWSAmplifyCompetition` + 고지문)
+3. P0 1~5를 **하나의 docs 커밋**으로 반영 + 아티클 (g)에 YouTube URL 추가 (**재배포 없음**)
+4. 시크릿 창에서 영상·레포·라이브 링크 3개 확인
+5. Builder Center 최종 제출(카테고리 `#workplace-efficiency`)
+6. **09:02·21:02 KST** 예약 핑 실행 기록 확인(제출을 막는 조건은 아님)
+
+### 8.7 매트(PM) 사전·사후 재확인 사실
+
+- Polly 글자 수 10배 오류 실재(아티클 (e)·README 543행 `54k–108k`·`27k–54k`·`≤2 languages`), 금액은 정상.
+- keepalive 서술 불일치 실재 — `.github/`는 GitHub 원격에서 404, `keepalive.yml`은 로컬 untracked. README 6곳·아티클 2곳 서술 확인.
+- README 지적 행(16·26·27·28·39·49·113·240·414·535·543·736행) 및 `live-deploy-evidence.md` 3·15·77–81행 실재 확인.
+- `git diff --stat 7198922 d7b7cd0 -- . ':!docs' ':!deliverables' ':!README.md' ':!screenshots'` → **비어 있음**. `git status --porcelain` untracked = `.github/`, `docs/final-signoff-brief.md`. GitHub 원격 `main` = `d7b7cd0`.
+- 예약 작업 스케줄 체크 계약: exit 0 조건 성립(런 열림) / exit 1 quiet / 그 외(2) 관측 실패 — **첫 실패가 repair turn을 열어 알림** → 타임아웃·5xx·연결 실패도 알림이 감(CTO 우려 해소). `meta.json`: `registered_at 2026-12-18T18:18:04Z`, `next_run_at 2026-12-19T00:02:00Z`.
+- 라이브 재확인(03:20–03:40 KST): `/api/health` 200(`initialized:true`, `tasks:4`, `db.ok:true`) · `/api/state` 4 EN tasks·한글 0자 · `POST /api/demo/reset {"lang":"ko"}` → 403 `lang_locked` · 악성 `Origin` → 403 `cross_origin`(이후 state 불변) · 홈 SSR 새 카피 6종 실재·구 문구 5종 0건 · `/demo` "a wrong answer caught in about a second"·"Wrong answer detected in 1.1 s in the recorded run" 실재 · SSR 한글은 토글 `한국어`뿐.
+
+### 8.8 실행하지 않은 것 (사용자 컨펌 대기)
+
+- P0 1~5 문서 수정·커밋·푸시 **미실행** — 본 회의는 사인오프·권고까지.
+- **YouTube 업로드 / Builder Center 최종 제출 / Zhiyu remux 미실행.**
+- 라이브 재배포 없음(`0gdtus5beo` 유지).
+- `AI 3인방 회의룸`(bedf3af9…) 미니앱 `kbfinal` 탭에 이 사인오프 결과 반영.
+- 브라우저 세션 종료(`browser_close`).
+
+---
+
+## 9. P0 해소 기록 — 사용자 승인 후 실행 (2026-12-19 03:30–03:40 KST)
+
+사용자가 **P0 문서 5건 + 영상 Zhiyu 음성 믹싱**을 승인해 실행했다. 라이브 코드·배포는 그대로(`0gdtus5beo`, git `7198922`, 재배포 없음).
+
+### 9.1 문서 P0 1~5 — 해소 완료
+
+| # | 항목 | 반영 위치 · 내용 |
+|---|---|---|
+| 1 | **Polly 글자 수·캐시 식** | 아티클 (e) 표·README 비용표: without cache(현재 구현) **540k–1,080k자/월** (60회/일 × 300–600자 × 30일) = **$8.64–$17.28** · 캐시 가정(작업당 1회 합성, Mandarin만) **270k–540k자/월** (30건/일 × 300–600자 × 30일) = **$4.32–$8.64** — **possible saving(미구현)**으로 표기 · `≤2 languages` 식 삭제 · 합계 ≈ $10–20 유지 |
+| 2 | **keepalive 서술 통일** | 아티클 (e) 2곳(비용표 Amplify 행·Guardrails 문단) · README 471·541·601·724·752행 · `docs/live-deploy-evidence.md` Keep-alive 절: **"external scheduled health check, twice daily (09:00/21:00 KST); first scheduled execution pending verification"**로 통일. README 471행에 "No GitHub Actions workflow ships in this repository — the connected GitHub App lacks the `workflows` permission; the external scheduler is what actually runs the check" 명시. 저장소 구조 트리에서 `.github/workflows/keepalive.yml` 줄 삭제 |
+| 3 | **README 잔여 문장** | 16행 zero Hangul → EN 기본 시드·검증된 테스트 흐름 한정 · 22–23행 Bedrock → configured…currently falls back · 26행 Korean chef instructions → EN 시드는 영어 지시문 · 27행 preview URL → not maintained · 28행 local E2E timer 문장 → VERIFICATION.md 연결(로컬 E2E는 로컬 왕복 측정만) · 39행 Korean source → source (English or Korean) · 49행 → live and local test measurements · 113행 → manager sees it in the chef's language · 240행 → intended to keep the backend awake · 414·736행 preview → not maintained |
+| 4 | **`live-deploy-evidence.md` 자체 모순** | 3행 머리말 최신 배포 **`0gdtus5beo`**(git `7198922`), 직전 `qjg31u08s1`(영상 녹화 배포)·`stpv0zf1jg` 명시 · 15행 표 `xggm3h7wsv` → "Initial deployment (2026-12-18) — initial deploy only; latest is `0gdtus5beo`" · Polly denied 한계 항목에 *(resolved 2026-12-18 23:55 — see below)* 표시 |
+| 5 | **사소한 문구** | 아티클 (d) `no Web Speech fallback` → `Web Speech only if a Polly call fails` · 권한 문구 `polly:SynthesizeSpeech`에 `(via Amplify full role-permissions mode)` 병기 · VERIFICATION.md faststart 오프셋 `moov @ 32 < mdat @ 133,913`(`ftyp(0) → moov(32) → free(133,905) → mdat(133,913)`) 한 줄로 통일 · Bedrock 문장 `successful live Bedrock inferences: 0` |
+
+### 9.2 Zhiyu 음성 믹싱 — 해소 (P1 권고 실행)
+
+- `POST https://kitchenbridge.amplify.app/api/speech/polly` → **200** · `voice: "Zhiyu"` · `audio/mpeg` · 99,692 bytes · **16.608 s** mp3. 요청문은 `/demo` onion-kimchi 작업의 `/worker?lang=zh` 화면이 실제로 보내는 중국어 체크리스트(111자, 알레르기 배너 + 2단계). 저장: `deliverables/video-assets/narration/polly-zhiyu-live.mp3` + `polly-zhiyu-live.request.json`.
+- **첫 1.70 s**를 147.30–149.00 s 무음 구간(c5d 끝 147.127 ~ c6a 시작 149.131)에 fade in 0.04 s / fade out 0.12 s, gain 0 dB로 믹싱. `-c:v copy`(H.264 패킷 MD5 `c4b705c03ea1ddd0e1139d25d680b050`, 4,358프레임 — v3와 동일) · AAC 192k 48 kHz 스테레오 · `+faststart`. **174.324 s**, 11,964,745 bytes, sha256 `96a9834d224d706abc1af2c783bfb49a82040c01ca7a33ee97dc3e9f4c45d594`.
+- 검증(ffmpeg + numpy): 삽입 구간 RMS **−22.8 dBFS** · peak **−8.7 dBFS** · mp3 첫 1.70 s와 FFT 상호상관 **1.000**(fade 없는 내부 147.34–148.88 s, offset 147.30 s); c1a 0.9999 · c5d 0.9994 · c6a 0.9998(AAC 재인코딩 오차); 147.25–149.05 s 밖의 v3 대비 잔차 −60 dB RMS. `schedule.json.polly_insert` 기록, `VERIFICATION.md` 갱신(위 9.1 #5 포함).
+
+### 9.3 아직 남은 P0 (이번 작업 범위 밖 — 사용자/매트 확인 필요)
+
+- **#6 사람이 직접 듣기:** 영상 c1a 1.3–15.4 s의 대회명 구두 언급, 최신 `0gdtus5beo` `/worker?lang=zh`의 Polly(Zhiyu) 실제 재생 — 파형 상관 1.000은 대체하지 못한다.
+- **#7 예약 작업 첫 실행 확인:** `scheduled-actions/🫀-kitchenbridge-헬스-핑` 09:02 KST(및 21:02) 첫 실행 결과 확인.
+- **#8 공개 제출 게이트:** YouTube Public 업로드(설명 첫 줄 `#AWSAmplifyCompetition` + §8.3 고지문을 **Zhiyu 1.7 s 삽입 반영**으로 수정: "Audio is English narration plus a 1.7 s excerpt of the live Amazon Polly Zhiyu voice — the in-app playback is not played in full"), 아티클 (g)에 YouTube URL 추가, 로그아웃 상태 3개 링크 확인, Builder Center 카테고리·유료 API 사용량 모니터링.

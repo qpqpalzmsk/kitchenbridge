@@ -119,9 +119,9 @@ separates "another translator" from a closed loop.
   Lite) is wired for Korean-source instructions, and every LLM draft must pass the grounding guard. At
   submission time our account's on-demand Bedrock quota was 0, so live requests currently fall back to the
   deterministic engine (the audit log shows `parser=deterministic`). English-source instructions are always
-  deterministic. **Amazon Polly is live:** the compute role is granted `polly:SynthesizeSpeech`, the Chinese
+  deterministic. **Amazon Polly is live:** the compute role is granted `polly:SynthesizeSpeech` (via Amplify full role-permissions mode), the Chinese
   listen button (`听指令 (中文)`) returns mp3 from `/api/speech/polly` (voice `Zhiyu`) and the UI shows
-  "Playing Amazon Polly (cmn-CN)" — no Web Speech fallback. Copy numbers as they are: the live **"Wrong answer
+  "Playing Amazon Polly (cmn-CN)" — Web Speech only if a Polly call fails. Copy numbers as they are: the live **"Wrong answer
   caught"** timer measures real detection latency (submit → re-explanation): **1.1 s** on the live recording,
   **~0.2 s** for live English parse → 3 ambiguity questions (200–700 ms over 5 runs); local E2E UI response is
   not LLM latency.
@@ -131,19 +131,19 @@ separates "another translator" from a closed loop.
 ## (e) App operating cost
 
 Public list-price **estimates** (December 2026; **not measured** — at submission time the account's Bedrock
-on-demand quota was 0, so live Bedrock calls were 0):
+on-demand quota was 0, so successful live Bedrock inferences: 0):
 
 | Item | Assumption | Monthly estimate |
 |---|---|---|
 | Amplify Hosting (Basic/free) | 1 demo store, low traffic, SSR within free tier | **$0** (within free tier) |
-| Amplify backend — PostgreSQL 17 + Auth + Data API (Basic/free) | 1 GiB DB, 100 BCU-hours/month, kept awake by a daily `/api/health` SELECT ping (GitHub Actions schedule) | **$0** |
+| Amplify backend — PostgreSQL 17 + Auth + Data API (Basic/free) | 1 GiB DB, 100 BCU-hours/month, kept awake by an external scheduled health check, twice daily (09:00/21:00 KST); first scheduled execution pending verification (it calls `GET /api/health`) | **$0** |
 | Amazon Bedrock — Amazon Nova Lite (if enabled) | ~4–5 calls per instruction ≈ 8–12k input + 2–3k output tokens → ~$0.001–0.002/instruction; 30/day × 30 days | **~$1–2 per store** (estimate; $0 while quota is 0) |
-| Amazon Polly (Chinese only, neural, $16 / 1M chars) | ~300–600 chars per instruction, 60 listens/day → ~54k–108k chars/month without cache; ~27k–54k chars/month if per-task mp3s are cached (30 tasks/day × ≤2 languages × 300–600 chars × 30 days) | **$8.64–$17.28** without cache · **~$4.32–$8.64** with task-level mp3 cache |
+| Amazon Polly (Chinese only, neural, $16 / 1M chars) | ~300–600 chars per instruction, 60 listens/day × 30 days → **540k–1,080k chars/month** without cache (current implementation); a per-task mp3 cache (Mandarin audio synthesized once per task: 30 tasks/day × 300–600 chars × 30 days = **270k–540k chars/month**) is a possible saving, not implemented | **$8.64–$17.28** without cache (current) · **~$4.32–$8.64** with task-level mp3 cache (possible saving) |
 | **Total** | 1 store, 30 instructions/day | **≈ $10–20 / month** (mostly Polly; Bedrock ~$1–2 if enabled) |
 
-Guardrails to configure: AWS Budgets alerts at $5 / $20, a daily Bedrock call cap, and a scheduled daily
-`GET /api/health` during judging (Amplify Basic pauses a backend after 7 idle days; the repository ships a
-GitHub Actions workflow that pings `/api/health` and fails loudly if it is not healthy). Demo mode makes
+Guardrails to configure: AWS Budgets alerts at $5 / $20, a daily Bedrock call cap, and a health check during
+judging — external scheduled health check, twice daily (09:00/21:00 KST); first scheduled execution pending
+verification (Amplify Basic pauses a backend after 7 idle days, so the check calls `GET /api/health`). Demo mode makes
 **zero** Bedrock calls.
 
 ## (f) Category
@@ -154,6 +154,6 @@ GitHub Actions workflow that pings `/api/health` and fails loudly if it is not h
 
 - **Live app (Amplify Gen 3, English UI by default with `EN | 한국어` toggle):** https://kitchenbridge.amplify.app
 - **Code repository (MIT):** https://github.com/qpqpalzmsk/kitchenbridge
-- **Demo video (<3 min, 2:54, English narration, recorded live on the 100% English app, 1440×900 H.264 + AAC):** `deliverables/kitchenbridge-demo-en.mp4` (in the repository). It was recorded on production deployment `qjg31u08s1`; the home-page copy was corrected afterwards (18.4% statistic scope, softened absolute claims, no unimplemented voice input) and redeployed without re-recording. Scenes: Home EN → ambiguity gate on Head chef screen → typed edit `two boxes → 4 kg` re-parse → 15-second aha demo (wrong answer caught in 1.1 s) → read-back pass → head-chef unit answers → English worker question → chef answer → simulated-draft guard (6 of 11 fields blocked) → QR → Chinese Polly → architecture → end card ("Translation is only the first step. Understanding is what matters."). Key frames in `deliverables/video-assets/verification/`.
+- **Demo video (<3 min, 2:54, English narration + the first 1.7 s of the live Amazon Polly Zhiyu mp3 at 147.3–149.0 s, recorded live on the 100% English app, 1440×900 H.264 + AAC):** `deliverables/kitchenbridge-demo-en.mp4` (in the repository). It was recorded on production deployment `qjg31u08s1`; the home-page copy was corrected afterwards (18.4% statistic scope, softened absolute claims, no unimplemented voice input) and redeployed without re-recording. Scenes: Home EN → ambiguity gate on Head chef screen → typed edit `two boxes → 4 kg` re-parse → 15-second aha demo (wrong answer caught in 1.1 s) → read-back pass → head-chef unit answers → English worker question → chef answer → simulated-draft guard (6 of 11 fields blocked) → QR → Chinese Polly → architecture → end card ("Translation is only the first step. Understanding is what matters."). The soundtrack is the English narration plus a 1.7 s excerpt (fade in/out) of the real Zhiyu mp3 returned by the live `/api/speech/polly` for the same Chinese checklist, inserted in the gap between the Polly narration and the closing chapter; the in-app playback is not played in full. Key frames in `deliverables/video-assets/verification/`.
 - **15-second local demo:** `npm install && npm run dev` → open `/demo` → "⚡ Start the 15-second aha demo"
 - **Architecture & test evidence:** `README.md` · `docs/en-mode-meeting-2026-12-19.md` (3-person review: PM · CMO · CTO) · `docs/final-review-meeting-2026-12-19.md` · `docs/live-deploy-evidence.md` · `screenshots/e2e-report.json` · `screenshots/en-*.png` (EN screenshots, desktop 1440 + mobile 390)
