@@ -4,8 +4,7 @@
 > "Nguyễn Văn A (demo)"). Numbers are local/live test measurements; costs are public list-price **estimates**.
 > **Scripted demonstration using synthetic scenarios, with live server-side validation** — the wrong read-back
 > answer on `/demo` is a scripted button press, not a real worker's mistake.
-> **Update 2026-12-19 — 100% English mode.** The live app runs **English by default with zero Hangul on
-> screen** (only the `한국어` label of the `EN | 한국어` switch is Korean). English instructions are parsed for
+> **Update 2026-12-19 — 100% English mode.** The live app runs **English by default with zero Hangul outside the language toggle in the verified default English-seed flows** (only the `한국어` label of the `EN | 한국어` switch is Korean). English instructions are parsed for
 > real: ambiguity (box · pot · 6 o'clock · as needed), allergies (peanut · shrimp) and task splitting work on
 > English source text, and the worker screen shows Vietnamese/Chinese + an English gloss only. Korean-source
 > instructions still work when you switch the UI to 한국어; the Korean seed is a local/operator action, while
@@ -55,7 +54,7 @@ loop works like this:
    an English-source instruction) and answers; the answer comes back translated on the worker's screen.
 6. **100% English EN mode for global judges.** Every screen is English by default with an `EN | 한국어` switch
    in the header (`?ui=en|ko`, cookie + localStorage). In EN mode `/, /demo, /manager, /worker` contain **zero
-   Hangul** — checked automatically by a Playwright DOM scanner that reads visible text, input values,
+   Hangul outside the language toggle in the verified default English-seed flows** — checked automatically by a Playwright DOM scanner that reads visible text, input values,
    placeholders, aria-labels, titles, alt text, SVG text, `document.title` and meta description, and allows
    exactly one exception: the `한국어` label of the toggle itself. The scanner runs after interactions too
    (clarify, wrong answer, guard diff, QR, mobile 390 px, browser locale `ko-KR`) — 190 E2E checks, 28 smoke

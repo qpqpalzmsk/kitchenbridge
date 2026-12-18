@@ -9,7 +9,7 @@ Screenshots are in `screenshots/live-*.png`.
 
 | | Production | Preview |
 |---|---|---|
-| App URL | https://kitchenbridge.amplify.app | https://preview-7uxr--kitchenbridge.amplify.app |
+| App URL | https://kitchenbridge.amplify.app | https://preview-7uxr--kitchenbridge.amplify.app (not maintained — production is the source of truth) |
 | Backend URL | https://kitchenbridge.backend.amplify.app | https://source-upload-05c5db--kitchenbridge.backend.amplify.app |
 | Environment | `production` (branch `production`) | `preview` (branch `source-upload`) |
 | Initial deployment (2026-12-18) | `xggm3h7wsv` (SUCCEEDED) — initial deploy only; latest production deployment is `0gdtus5beo` (see last sections) | `8kc35v64sb` (SUCCEEDED) — initial preview deploy |
@@ -65,7 +65,7 @@ Screenshots are in `screenshots/live-*.png`.
 - Worker screen (vi): checklist, server-graded read-back (wrong answer → `Chưa đúng — giải thích lại` with reshuffled options,
   `live-15`), retry pass → unlocked checklist (`live-16`), ticks stored per worker in `task_checks` (`live-17`).
 - Worker screen (zh): checklist + Chinese read-back questions (`live-18`); "听指令 (中文)" listen falls back to device
-  speech (`live-19`).
+  speech (`live-19`) *(superseded 2026-12-18 23:55 — Amazon Polly is live; see below)*.
 
 ## Known live limitations (account-level, not fixed here)
 
@@ -163,7 +163,7 @@ instructions are parsed for real.
 
 ### Deployments (free/Basic plan; Polly role FULL kept)
 - `stpv0zf1jg` — first EN-mode deploy (SUCCEEDED 1m 01s; migrations 0 applied / 2 skipped).
-- **`qjg31u08s1` — final production deployment** (SUCCEEDED 1m 19s, build 45 s; migrations 0 applied / 2 skipped;
+- **`qjg31u08s1` — production deployment at recording time** (superseded by `0gdtus5beo` — see below; SUCCEEDED 1m 19s, build 45 s; migrations 0 applied / 2 skipped;
   backend READY; `https://kitchenbridge.amplify.app` answers 200) from `main` = `0ebcde4`.
   Command: `aws amplifygen3 deploy --app kitchenbridge --env production --region ap-southeast-2`.
 - `/api/health` (production): `dataBackend: amplify-data-api`, `auth: sigv4`, `initialized: true`, `tasks: 4`,
@@ -206,7 +206,7 @@ instructions are parsed for real.
 
 ---
 
-## P0 batch — final-review fixes, redeploy and operations (2026-12-19 03:05–03:55 KST)
+## P0 batch — final-review fixes, redeploy and operations (2026-12-19 03:05–03:20 KST)
 
 After the 3-person final review (`docs/final-review-meeting-2026-12-19.md`, Conditional GO), the P0 list was
 implemented and the production app was redeployed.
@@ -259,7 +259,7 @@ implemented and the production app was redeployed.
   only; residual outside 147.25–149.05 s is −60 dB RMS vs −22 dB signal). `schedule.json.polly_insert` records it;
   `VERIFICATION.md` updated.
 
-### Production deployment `0gdtus5beo` (2026-12-19 03:45 KST)
+### Production deployment `0gdtus5beo` (2026-12-19 ~03:15 KST; recorded in git `d7b7cd0` at 03:16:24 KST)
 - `aws amplifygen3 deploy --app kitchenbridge --env production --region ap-southeast-2` → **DeploymentID
   `0gdtus5beo`**, SUCCEEDED in 1m 17s (files 6.6 s, migrations 0 applied / 2 skipped, built 44 s, deployed 7.5 s),
   backend READY, `https://kitchenbridge.amplify.app` → 200. Source = git `7198922` (local working tree).

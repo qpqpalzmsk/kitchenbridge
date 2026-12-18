@@ -146,7 +146,7 @@ Open **`/demo`** and press **"⚡ Start the 15-second aha demo"** (English UI by
    (`How many kg is 1 box of onions?`, `How many servings is 1 pot of kimchi stew?`, `Does '6 o'clock' mean before 18:00 today or before 06:00 today?`). Gate: 🚫 *blocked until answered*.
 2. One click applies the store answers (`1 box = 10 kg · 1 pot = 30 servings · 18:00`), ticks safety review and sends.
 3. **Worker (Tiếng Việt)**: peanut-allergy banner on top, 2-step checklist with `2 boxes (= 20 kg)` etc. (English gloss beside each step), and the 3-question read-back quiz.
-4. Press **"✋ Submit a wrong answer on purpose (detection demo)"** → the wrong option is marked ✗, the correct one ✓, and the card shows **`Chưa đúng — giải thích lại`** (simpler explanation with an English gloss). The **"Wrong answer caught"** timer measures real detection latency (submit → re-explanation): **1.1 s** in the recorded live run; the local E2E report stores the timer text from that run.
+4. Press **"✋ Submit a wrong answer on purpose (detection demo)"** → the wrong option is marked ✗, the correct one ✓, and the card shows **`Chưa đúng — giải thích lại`** (simpler explanation with an English gloss). The **"Wrong answer caught"** timer measures real detection latency (submit → re-explanation): **1.1 s** in the recorded live run (the recorded live measurement is documented in `deliverables/video-assets/verification/VERIFICATION.md`; the local E2E report covers local round-trip timings only).
 5. Press **"Retry with the correct answer"** → ✅ **`Đã xác nhận hiểu`** / manager panel status → **`Understanding confirmed ✅`**.
 6. Worker asks `Hành tây cắt dày bao nhiêu?` → manager sees **`→ How thick should the onions be sliced?`** → answers `Slice the onions about 5 mm thick` → worker sees **`Cắt hành tây dày khoảng 5 mm nhé.`**.
 
@@ -467,7 +467,7 @@ Notes (verified on the live deployment, 2026-12-18):
 - Amplify SSR runs in a serverless environment where the plain
   file store is not durable, so a hosted environment sets `DATA_BACKEND=amplify` rather than relying on `.data/state.json`.
 - **Basic-plan backend pause:** Amplify Basic backends pause after **7 idle days**, 100 BCU-hours/month, or 1 GiB DB.
-  `/api/health` performs a real Data API SELECT (`stores`, `members`, `tasks`) via SigV4 and counts as backend activity.
+  `/api/health` performs a real Data API SELECT (`stores`, `members`, `tasks`) via SigV4 and is intended to count as backend activity (first scheduled execution pending verification).
   **Backend health monitoring** is an external scheduled health check, twice daily (09:00/21:00 KST); first scheduled execution pending verification. It calls `https://kitchenbridge.amplify.app/api/health` during judging and expects HTTP 200, `ok: true`, `initialized: true` and `tasks >= 4` — so a pause or a degraded backend is flagged. (No GitHub Actions workflow ships in this repository — the connected GitHub App lacks the `workflows` permission; the external scheduler is what actually runs the check.) Check monthly BCU usage with `aws amplifygen3 app get --app kitchenbridge`.
 
 ---
@@ -614,7 +614,7 @@ kitchenbridge/
 │  └─ video-assets/                    # narration, timeline, schedule, verification keyframes
 ├─ screenshots/                        # 40 EN E2E screenshots (1440 / 390) + e2e-report.json (+ KO-era archive)
 ├─ scripts/
-│  ├─ smoke-test.ts                    # npm test — 19 scenarios incl. CTO round-1/2 regressions
+│  ├─ smoke-test.ts                    # npm test — 28 scenarios (19 Korean-path + 9 English) incl. CTO round-1/2 regressions
 │  ├─ e2e_screenshots.py               # Playwright E2E + screenshot capture
 │  ├─ amplify-bootstrap.ts             # npm run bootstrap:amplify [-- --seed]  (store → manager member → demo seed)
 │  └─ build.sh                         # split-phase build for memory-constrained sandboxes
@@ -747,7 +747,7 @@ with a P0 list; every P0 is now implemented: see
 - **Demo mode has no authentication**; the scripted `/demo` auto-answer mode is limited to `seeded && store.demo` tasks
   (auto confirmations are labelled `demo auto`) and can be disabled with `KITCHENBRIDGE_DEMO_AUTO=0`.
 - **Amplify SSR is serverless** — a plain file store (`.data/state.json`) is not durable there; a hosted environment sets
-  `DATA_BACKEND=amplify`, and `/api/health` performs a real Data API SELECT via SigV4 so it keeps the Basic backend awake.
+  `DATA_BACKEND=amplify`, and `/api/health` performs a real Data API SELECT via SigV4 — intended to keep the Basic backend awake (first scheduled execution pending verification).
   An external scheduled health check calls that health endpoint twice daily (09:00/21:00 KST); first scheduled execution pending verification, and it flags an
   unhealthy or uninitialised response.
 - **Demo timer** — the live demo's "Wrong answer caught" timer measured **1.1 s** (submit → re-explanation) in the
