@@ -78,3 +78,20 @@ Screenshots are in `screenshots/live-*.png`.
   `/api/speech/polly` returns 502 `polly_failed`; the UI falls back to browser Web Speech. Enabling it requires
   `aws amplifygen3 env edit --env production --role-permissions-mode full` (or a custom role) — an owner decision.
 - The public API routes remain unauthenticated demo routes (as documented before deployment).
+
+## English-default UI redeploy — 2026-12-18 22:49–22:57 KST
+
+The UI was switched to **English by default with a header `EN | 한국어` switch** (cookie `kb_ui_lang` + `localStorage` + `?ui=en|ko`) for the global AWS Amplify Your Ideas judges, and production (`https://kitchenbridge.amplify.app`) was redeployed from GitHub `main` (`597ed33`).
+
+- Final production deployment: **`h65t605oui`** (SUCCEEDED, 1m 17s; build 44s; migrations 0 applied / 2 skipped; backend READY).
+  Earlier EN-UI deploys in this session: `q4o3bwa10c` (first EN UI), `xsa4hdey9e` (phrase gloss fix).
+- `GET /api/health` → `200` · `dataBackend: "amplify-data-api"` · `auth: "sigv4"` · `initialized: true` · `tasks: 4` · `ai.engine: "bedrock"` · `polly.configured: true` (2026-12-18T13:56Z).
+- Verified live in the browser (English default):
+  - `/` renders the English UI; `EN | 한국어` flips instantly to Korean (`?ui=ko`, cookie persisted) and back (`?ui=en`).
+  - `/demo` full loop: Step 1 English ambiguity questions (`How many kg is 1 box (박스) of onion?`, `How many servings is 1 pot (솥) of kimchi stew?`, `Does ‘6 o'clock’ mean before 18:00 today, or before 06:00 today?`) → Vietnamese checklist with English glosses (`EN: Slice onion — 2 boxes (= 20 kg) · by 18:00 · fridge shelf 2`) and quiz option glosses (`EN: 1 box (10 kg)` / `EN: 2 boxes (20 kg)`) → wrong answer caught (`Chưa đúng — giải thích lại` + `EN: Peanut allergy: never use or serve…`; live latency 25.2 s honestly shown as “Over 15 s — includes model/network latency”) → retry passes → `Understanding confirmed ✅` → worker question translated to Korean with `EN: How thick should the onions be sliced?` → answer `EN: Slice the onions about 5 mm thick` → `Demo complete 🎉`.
+  - Hallucination guard: `BLOCKED — content not in the source (fail-closed)`, English field labels (`Ingredient / Quantity / Time / Location / Title`).
+  - `/manager`: English screen with `Understood ✅ · attempt 2 · demo auto`, per-worker panel, QR, AWS trace, English question/answer glosses.
+  - `/worker?lang=vi`: Vietnamese checklist + safety banner + read-back preserved, with English guide labels and per-step glosses; zero horizontal overflow at 390 px (local E2E).
+  - Demo seed state restored after verification: `POST /api/demo/reset` → 4 tasks (`needs_clarification`, `needs_clarification`, `blocked`, `completed`), `unit_dict: 0`, 0 questions.
+- Local tests for this change: `npx tsc --noEmit` clean · `npm test` 19/19 · Playwright E2E **58/58 checks / 36 screenshots** (`screenshots/en-*.png`, report in `screenshots/e2e-report.json`).
+- Live screenshots: `screenshots/live-en-01-home-desktop.png`, `live-en-01b-home-ko-toggle-desktop.png`, `live-en-05-demo-step1-clarify-desktop.png`, `live-en-06-demo-step2-vi-checklist-desktop.png`, `live-en-07-demo-wrong-detected-desktop.png`, `live-en-10-demo-done-desktop.png`, `live-en-11-demo-guard-blocked-desktop.png`, `live-en-14-manager-understood-desktop.png`, `live-en-16-worker-vi-mobile.png`.
