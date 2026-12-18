@@ -7,19 +7,32 @@ import { CheckIcon, SpeakerIcon, WarningIcon } from "@/components/Icons";
 import {
   apiGet,
   apiSend,
+  getWorkerId,
   statusChipClass,
   STATUS_LABEL,
   type StateResponse,
 } from "@/lib/client";
 import { DEMO_SCENARIOS } from "@/lib/demo-data";
 import { DEMO_WORKERS, QUICK_QUESTIONS, UI_TEXT } from "@/lib/lexicon";
-import type { ReadbackQuestion, TaskRecord, WorkerLang } from "@/lib/schema";
+import type { PublicReadbackQuestion as ReadbackQuestion, PublicTaskRecord as TaskRecord, WorkerLang } from "@/lib/schema";
 
 interface ReadbackResult {
   passed: boolean;
   wrong_count: number;
   attempt: number;
+  worker_id?: string;
+  auto?: boolean;
   corrections: { question_id: string; prompt: string; explain: string; explain_ko: string; correct_label: string }[];
+}
+
+/** Big per-action icon on the checklist row (low-literacy accessibility). */
+const ACTION_ICON: Record<string, string> = {
+  slice: "🔪", chop: "🔪", put_in: "🥡", boil: "🍲", stirfry: "🍳", fry: "🍳", blanch: "♨️",
+  thaw: "💧", marinate: "🥣", portion: "🥡", take_out: "🧊", wash: "🚿", wipe: "🧽",
+  prepare: "🧺", cook: "🍳", cool: "❄️", store: "❄️", mix: "🥄", drain: "🥅",
+};
+function actionIcon(code: string): string {
+  return ACTION_ICON[code] ?? "✅";
 }
 
 export default function WorkerPage() {
@@ -37,6 +50,7 @@ function WorkerInner() {
 
   const [data, setData] = useState<StateResponse | null>(null);
   const [lang, setLang] = useState<WorkerLang>(paramLang === "zh" ? "zh" : "vi");
+  const [workerId, setWorkerId] = useState<string>("");
   const [selectedId, setSelectedId] = useState<string | null>(paramTask);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +73,11 @@ function WorkerInner() {
     void load(paramTask);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Device-local worker identity per language (demo); sent with readback / check / questions.
+  useEffect(() => {
+    setWorkerId(getWorkerId(lang));
+  }, [lang]);
 
   const t = UI_TEXT[lang];
 
@@ -99,6 +118,7 @@ function WorkerInner() {
     const res = await apiSend<{ task: TaskRecord }>(`/api/tasks/${task.id}/check`, "POST", {
       task_item_id: taskItemId,
       done,
+      worker_id: workerId,
     });
     setBusy(null);
     if (res.ok && res.task) replaceTask(res.task);
@@ -118,6 +138,7 @@ function WorkerInner() {
       lang,
       answers: qs.map((q) => ({ question_id: q.id, option_id: selections[q.id] })),
       member_name: DEMO_WORKERS[lang],
+      worker_id: workerId,
     });
     setBusy(null);
     if (res.ok && res.task && res.result) {
@@ -144,6 +165,7 @@ function WorkerInner() {
       lang,
       text_orig: value,
       member_name: DEMO_WORKERS[lang],
+      worker_id: workerId,
     });
     setBusy(null);
     if (res.ok && res.task) {
@@ -155,7 +177,7 @@ function WorkerInner() {
   async function listen() {
     if (!task?.translations) return;
     setSpeechNotice(null);
-    const tr = task.translations.zh;
+    const tr = task.translations[lang];
     const script = [
       ...tr.safety.map((s) => `${s.badge}: ${s.text}`),
       ...tr.steps.map(
@@ -164,36 +186,39 @@ function WorkerInner() {
       ),
     ].join("\n");
 
-    const res = await apiSend<{ audio_base64?: string; content_type?: string }>("/api/speech/polly", "POST", {
-      text: script,
-      lang: "zh",
-    });
-    if (res.ok && res.audio_base64) {
-      try {
-        const audio = new Audio(`data:${res.content_type ?? "audio/mpeg"};base64,${res.audio_base64}`);
-        await audio.play();
-        setSpeechNotice("Amazon Polly (cmn-CN) 재생 중");
-        return;
-      } catch {
-        /* fall through to Web Speech */
+    // Amazon Polly has NO Vietnamese voice → only zh tries Polly; vi uses the device voice if present.
+    if (lang === "zh") {
+      const res = await apiSend<{ audio_base64?: string; content_type?: string }>("/api/speech/polly", "POST", {
+        text: script,
+        lang: "zh",
+      });
+      if (res.ok && res.audio_base64) {
+        try {
+          const audio = new Audio(`data:${res.content_type ?? "audio/mpeg"};base64,${res.audio_base64}`);
+          await audio.play();
+          setSpeechNotice("Amazon Polly (cmn-CN) 재생 중");
+          return;
+        } catch {
+          /* fall through to Web Speech */
+        }
       }
     }
     const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
     if (synth) {
       const voices = synth.getVoices();
-      const zhVoice = voices.find((v) => /zh|cmn|chinese/i.test(`${v.lang} ${v.name}`));
-      if (voices.length === 0 || zhVoice) {
+      const voice = voices.find((v) => (lang === "zh" ? /zh|cmn|chinese/i.test(`${v.lang} ${v.name}`) : /vi|vietnamese/i.test(`${v.lang} ${v.name}`)));
+      if (voice) {
         const u = new SpeechSynthesisUtterance(script);
-        u.lang = "zh-CN";
-        if (zhVoice) u.voice = zhVoice;
+        u.lang = lang === "zh" ? "zh-CN" : "vi-VN";
+        u.voice = voice;
         u.rate = 0.95;
         synth.cancel();
         synth.speak(u);
-        setSpeechNotice(zhVoice ? "Web Speech (zh-CN) 재생 중" : "Web Speech (zh-CN) 요청 — 이 기기의 음성 지원에 따라 재생됩니다");
+        setSpeechNotice(lang === "zh" ? "Web Speech (zh-CN) 재생 중" : "Web Speech (vi-VN · thiết bị) 재생 중");
         return;
       }
     }
-    setSpeechNotice(t.listenFallback);
+    setSpeechNotice(lang === "zh" ? t.listenFallback : t.listenFallbackVi ?? t.listenFallback);
   }
 
   return (
@@ -272,6 +297,7 @@ function WorkerInner() {
           <WorkerTask
             task={task}
             lang={lang}
+            workerId={workerId}
             t={t}
             scenarioKey={scenario?.key ?? null}
             busy={busy}
@@ -296,6 +322,7 @@ function WorkerInner() {
 function WorkerTask(props: {
   task: TaskRecord;
   lang: WorkerLang;
+  workerId: string;
   t: Record<string, string>;
   scenarioKey: string | null;
   busy: string | null;
@@ -315,7 +342,7 @@ function WorkerTask(props: {
   const quizResult = props.quizResult;
   const tr = task.translations?.[lang] ?? null;
   const qs: ReadbackQuestion[] = task.readback?.[lang] ?? [];
-  const passedAny = task.confirmations.some((c) => c.passed);
+  const passedByMe = task.confirmations.some((c) => c.passed && c.worker_id === props.workerId);
   const doneCount = task.structured.tasks.filter((x) => task.checks[x.id]).length;
   const allDone = task.structured.tasks.length > 0 && doneCount === task.structured.tasks.length;
   const scenario = DEMO_SCENARIOS.find((s) => s.key === props.scenarioKey);
@@ -366,44 +393,48 @@ function WorkerTask(props: {
         </div>
       ))}
 
-      {/* Listen / text-only */}
-      {lang === "zh" ? (
-        <div className="card p-3.5 flex flex-wrap items-center gap-3">
-          <button type="button" className="btn btn-primary" onClick={props.listen}>
-            <SpeakerIcon className="w-5 h-5" /> {t.listen}
-          </button>
-          <span className="text-xs text-muted">{tr.speaker_note}</span>
-          {props.speechNotice && (
-            <div className="w-full text-[0.82rem] font-semibold text-info bg-info-soft border border-[#bad0ee] rounded-lg px-3 py-2">
-              {props.speechNotice}
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="rounded-xl border border-line bg-white px-3.5 py-2.5 text-[0.82rem] text-muted flex items-center gap-2">
-          <span aria-hidden="true">🔤</span> {t.textOnly}
-        </div>
-      )}
+      {/* Listen: zh = Polly (cmn-CN) → Web Speech → notice; vi = device voice only (Polly has no Vietnamese) */}
+      <div className="card p-3.5 flex flex-wrap items-center gap-3">
+        <button type="button" className="btn btn-primary" onClick={props.listen} data-testid="listen-btn">
+          <SpeakerIcon className="w-5 h-5" /> {lang === "zh" ? t.listen : t.listenVi ?? t.listen}
+        </button>
+        <span className="text-xs text-muted">{lang === "zh" ? tr.speaker_note : t.textOnly}</span>
+        {props.speechNotice && (
+          <div className="w-full text-[0.82rem] font-semibold text-info bg-info-soft border border-[#bad0ee] rounded-lg px-3 py-2" data-testid="speech-notice">
+            {props.speechNotice}
+          </div>
+        )}
+      </div>
 
       {/* Checklist */}
       <section>
         <h2 className="text-sm font-extrabold text-muted mb-2 px-1">{t.checklist}</h2>
+        {!passedByMe && (
+          <div className="mb-2.5 rounded-xl border border-[#f0d5a6] bg-warn-soft text-warn px-3.5 py-2.5 text-[0.86rem] font-bold" data-testid="check-locked">
+            🔒 {lang === "vi" ? "Hoàn thành phần xác nhận hiểu (đọc lại) bên dưới trước khi đánh dấu." : "请先完成下方的复述确认，再勾选清单。"}
+          </div>
+        )}
         <div className="space-y-2.5">
           {tr.steps.map((st, i) => {
-            const done = task.checks[st.task_id] === true;
+            const mark = task.checks[st.task_id];
+            const done = Boolean(mark);
+            const orig = task.structured.tasks.find((x) => x.id === st.task_id);
+            const icon = actionIcon(orig?.action_code ?? "");
             return (
               <button
                 key={st.task_id}
                 type="button"
                 className="check-row"
                 data-done={done}
+                data-testid={`check-row-${st.task_id}`}
                 aria-pressed={done}
-                disabled={props.busy === `check:${st.task_id}`}
+                disabled={!passedByMe || props.busy === `check:${st.task_id}`}
                 onClick={() => props.toggleCheck(st.task_id, !done)}
               >
                 <span className="check-box" aria-hidden="true">
                   {done && <CheckIcon className="w-5 h-5" />}
                 </span>
+                <span aria-hidden="true" className="text-[1.9rem] leading-none shrink-0">{icon}</span>
                 <span className="min-w-0 flex-1">
                   <span className={`block text-[1.15rem] font-extrabold leading-snug ${done ? "line-through opacity-60" : ""}`}>
                     {i + 1}. {st.title}
@@ -431,6 +462,11 @@ function WorkerTask(props: {
                     {t.originalKo}: {st.source_ko}
                   </span>
                 </span>
+                {done && mark && (
+                  <span className="self-center text-[0.72rem] text-muted text-right shrink-0">
+                    ✓ {new Date(mark.at).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false })}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -444,12 +480,12 @@ function WorkerTask(props: {
       <section className="card p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-extrabold text-[1.1rem]">{t.readbackTitle}</h2>
-          {passedAny && (
+          {passedByMe && (
             <span className="chip bg-brand text-white text-[0.85rem] px-3 py-1.5">✅ {t.passed}</span>
           )}
         </div>
 
-        {passedAny ? (
+        {passedByMe ? (
           <p className="mt-2 text-[0.92rem] text-brand-dark font-semibold">
             {lang === "vi"
               ? "Bạn đã trả lời đúng các câu hỏi xác nhận hiểu. Bếp trưởng thấy trạng thái “Đã xác nhận hiểu ✅”."
@@ -493,12 +529,13 @@ function WorkerTask(props: {
                       <div className="mt-2 grid gap-1.5">
                         {q.options.map((o) => {
                           const selected = props.selections[q.id] === o.id;
+                          const correction = quizResult?.corrections.find((c) => c.question_id === q.id);
                           const wrongMark =
                             quizResult && !quizResult.passed
-                              ? quizResult.corrections.some((c) => c.question_id === q.id)
+                              ? correction
                                 ? selected
                                   ? "wrong"
-                                  : o.id === q.correct
+                                  : o.label === correction.correct_label
                                     ? "correct"
                                     : undefined
                                 : selected

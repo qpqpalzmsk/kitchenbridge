@@ -1,6 +1,7 @@
 import { DEMO_WORKERS } from "@/lib/lexicon";
 import { handleError, jsonError, jsonOk, readJson } from "@/lib/http";
 import { answerQuestion, askQuestion } from "@/lib/pipeline";
+import { publicTask } from "@/lib/public";
 import { mutateState } from "@/lib/store";
 import type { WorkerLang } from "@/lib/schema";
 
@@ -10,6 +11,7 @@ interface Body {
   lang?: WorkerLang;
   text_orig?: string;
   member_name?: string;
+  worker_id?: string;
   question_id?: string;
   answer_ko?: string;
 }
@@ -27,10 +29,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const task = await mutateState(async (state) => {
       const idx = state.tasks.findIndex((t) => t.id === id);
       if (idx < 0) throw Object.assign(new Error("작업을 찾을 수 없습니다."), { code: "not_found" });
-      state.tasks[idx] = await askQuestion(state.tasks[idx], lang, body.text_orig!, memberName);
+      state.tasks[idx] = await askQuestion(state.tasks[idx], lang, body.text_orig!, memberName, body.worker_id);
       return { state, result: state.tasks[idx] };
     });
-    return jsonOk({ task });
+    return jsonOk({ task: publicTask(task) });
   } catch (err) {
     return handleError(err);
   }
@@ -55,7 +57,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       state.tasks[idx] = await answerQuestion(state.tasks[idx], body.question_id!, body.answer_ko!);
       return { state, result: state.tasks[idx] };
     });
-    return jsonOk({ task });
+    return jsonOk({ task: publicTask(task) });
   } catch (err) {
     return handleError(err);
   }

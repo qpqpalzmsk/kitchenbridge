@@ -1,6 +1,9 @@
 # KitchenBridge
 
-**Translation delivers. KitchenBridge confirms understanding.**
+![Next.js 15](https://img.shields.io/badge/Next.js-15-000?logo=nextdotjs&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white) ![AWS Amplify Gen 3](https://img.shields.io/badge/AWS%20Amplify-Gen%203-FF9900?logo=awsamplify&logoColor=white) ![Amazon Bedrock](https://img.shields.io/badge/Amazon-Bedrock-232F3E?logo=amazonaws&logoColor=white) ![tests 19/19](https://img.shields.io/badge/tests-19%2F19%20passing-1b6b45) ![E2E 35/35](https://img.shields.io/badge/Playwright%20E2E-35%2F35%20passing-1b6b45) ![License MIT](https://img.shields.io/badge/license-MIT-1b6b45)
+
+**번역은 전달한다. KitchenBridge는 이해됐는지 확인한다.**
+**Don't just translate. Verify the handoff.**
 
 A closed-loop kitchen shift communication app for Korean restaurants with multilingual staff.
 A manager's spoken or typed Korean instruction becomes a **structured task card**, an **ambiguity/unit guard**
@@ -8,12 +11,30 @@ asks the manager back before anything is sent, the worker gets a **large-type ch
 Chinese** (with the Korean original shown), and must pass a **teach-back (read-back) check** before the
 manager sees **"이해 확인됨 ✅" (understanding confirmed)**.
 
+> ### ⚡ Try the 15-second aha demo — no login, no AWS account
+> `npm install && npm run dev` → open **`/demo`** → press **"⚡ 15초 아하 데모 시작"**.
+> Watch a wrong read-back answer get caught in **0.8 s** on desktop (0.4 s on mobile 390 px) — local E2E UI response time.
+> No AWS credentials needed: the deterministic engine runs the whole loop offline; Bedrock/Polly/Data API adapters are ready for `aws amplifygen3 deploy`.
+
+<p align="center">
+  <img src="screenshots/06-demo-step2-vi-checklist-quiz-desktop-1440.png" alt="15-second aha demo — Vietnamese checklist + read-back quiz" width="820" />
+</p>
+
+**What makes it different (not another translator):**
+
+- **Closed loop, not one-way translation** — a worker cannot tick a checklist item until their own read-back passed (`readback_required`, plus a DB trigger: *"이해를 확인받지 않은 사람은 체크할 수 없습니다"*). Completion = every item checked **and** every checker confirmed.
+- **Server-side grading** — read-back answer keys (`correct`, `explain`) never leave the server; every API response is stripped by `publicTask()`/`publicState()`. Wrong answers return a simpler re-explanation and reshuffle the options.
+- **AI grounding guard with a visible diff** — an untrusted LLM draft is compared token-by-token with the Korean source; invented ingredients/times/locations are struck through in red before anything reaches a worker.
+- **Fail-closed safety** — allergy conflicts, unspecified allergens, ambiguous units/times (`박스`, `솥`, `6시 전`, `적당히`) and back-translation mismatches all block sending (HTTP 409) until the manager resolves them.
+- **Per-worker understanding** — confirmations, attempts and checklist ticks are per worker (`worker_id`), shown on the manager screen with a QR code for instant worker-screen entry on a phone.
+
 Built for the **AWS Amplify Your Ideas** hackathon · category **`#workplace-efficiency`**.
 Stack: Next.js 15 · TypeScript · Tailwind CSS 4 · AWS Amplify Gen 3 (Hosting, PostgreSQL 17 + Auth + Data API + RLS) ·
 Amazon Bedrock · Amazon Polly (Chinese only) · Amazon Transcribe (optional Korean voice input).
 
 > **Demo Kitchen notice:** every store, worker, and scenario in this repository is **fictional / synthetic**
 > (e.g. "Demo Kitchen", "Nguyễn Văn A (가상)"). No real store, person, or incident is depicted.
+> All performance numbers are local test measurements; operating costs are public list-price estimates.
 
 ---
 
@@ -33,6 +54,8 @@ Amazon Bedrock · Amazon Polly (Chinese only) · Amazon Transcribe (optional Kor
 - [Operating cost estimate](#operating-cost-estimate)
 - [Security, privacy & accessibility](#security-privacy--accessibility)
 - [Repository structure](#repository-structure)
+- [Deep review meetings (CTO/CMO) — 2026-12-18](#deep-review-meetings-ctocmo--2026-12-18)
+- [Storytelling kit (demo video script · Builder Center article)](#storytelling-kit-demo-video-script--builder-center-article)
 - [Limitations & roadmap](#limitations--roadmap)
 - [AWS Agent Toolkit skill usage (contest requirement #1)](#aws-agent-toolkit-skill-usage-contest-requirement-1)
 - [License](#license)
@@ -69,16 +92,21 @@ confirmation a required, visible step.
    - Wrong answer → the app **re-explains the fact in simpler words** and asks again (attempts are kept).
    - Only a full pass flips the manager's status from `발송됨` to **`이해 확인됨 ✅`**.
    - Safety-critical items (allergy, fire/gas, knife, hot oil, hygiene) always require a read-back.
+   - **Graded on the server, answer key never sent**: every API response is passed through `publicTask()`/`publicState()` (`src/lib/public.ts`), which strips `correct`, `explain` and `explain_ko`. A wrong attempt returns `corrections[]` (`question_id, prompt, explain, explain_ko, correct_label`) and the server **reshuffles the option ids** for the retry.
+   - **Per worker (`worker_id`)**: confirmations, attempt counts, questions and checklist ticks are separate per worker. The manager screen shows each worker's understanding and completion (e.g. `Nguyễn Văn A · VI · 이해 확인됨 ✅ · 2차 시도`, `王伟 · ZH · 되읽기 대기`).
+   - **You cannot tick before you understand**: `POST /api/tasks/:id/check` returns **409 `readback_required`** unless that worker's own read-back passed (and the SQL trigger `task_checks_confirmation_guard` enforces the same rule in PostgreSQL).
+   - The scripted `/demo` buttons use a **server-side auto-answer mode** (`mode: "wrong_first" | "correct"`) that is honored only for server-seeded demo tasks inside a demo store (`seeded && store.demo`, can be switched off with `KITCHENBRIDGE_DEMO_AUTO=0`). Manager-typed instructions can never be auto-answered.
 5. **Bidirectional questions**
    - Worker asks in Vietnamese/Chinese → manager sees the Korean translation and answers → the worker gets the
      answer translated back into their language.
 6. **Completion & shift hand-over**
-   - Worker ticks big checklist rows (≥ 44 px touch targets); manager sees `2/3 완료` and confirmation history.
-   - When all items are ticked after a passed read-back the card becomes `완료 ✅`.
+   - Worker ticks big checklist rows (≥ 44 px touch targets, **action icons** 🔪🍲💧🥣🥡🧽) — one tick per item records **who (`worker_id`) and when (`at`)**. Manager sees the per-worker panel (`Nguyễn Văn A · 2/3 완료`), an offline **QR code** to open the worker screen on a phone (`/api/qr`), and the read-back history.
+   - A card becomes `완료 ✅` when every item is checked **and** every worker who checked an item has passed their read-back.
+   - Vietnamese listening: Amazon Polly has no Vietnamese voice → the vi screen offers a **device voice** button (`speechSynthesis` vi-VN when the phone has one) with an honest large-text fallback notice; Chinese uses Polly `cmn-CN` → Web Speech → notice.
 7. **Demo mode (no login, no AWS account)**
    - 1-click reset seeds **3 interactive scenarios + 1 completed card** and an audit log.
-   - An **AI hallucination guard demo** shows a mock LLM draft trying to add `돼지고기 2kg` / `20분 20:00`
-     and being blocked by the deterministic grounding guard.
+   - An **AI hallucination guard demo** shows a mock LLM draft trying to add `돼지고기 2kg` / `20분 20:00` and being blocked by the deterministic grounding guard — with a **field-level diff**: source words highlighted in green, invented fields struck through in red (`11개 중 6개 차단`).
+   - The manager screen also shows **"이번 지시에서 AWS가 한 일"**: which parser/translator engine ran, guard violations, verification, and data backend.
 
 ### Demo scenarios (fictional)
 
@@ -115,7 +143,7 @@ see `screenshots/e2e-report.json`.
 ## Screenshots
 
 Captured by `scripts/e2e_screenshots.py` against the production build (Chromium, 1440×900 & 390×844).
-All 32 images live in [`screenshots/`](screenshots/).
+All 34 images live in [`screenshots/`](screenshots/).
 
 | Screen | File |
 |---|---|
@@ -130,6 +158,8 @@ All 32 images live in [`screenshots/`](screenshots/).
 | AI hallucination guard — BLOCKED | [`screenshots/12-demo-guard-hallucination-blocked-desktop-1440.png`](screenshots/12-demo-guard-hallucination-blocked-desktop-1440.png) |
 | Manager — understood ✅ + attempt history | [`screenshots/14-manager-understood-after-demo-desktop-1440.png`](screenshots/14-manager-understood-after-demo-desktop-1440.png) |
 | Manager — gate passed, ready to send | [`screenshots/15-manager-ready-to-send-desktop-1440.png`](screenshots/15-manager-ready-to-send-desktop-1440.png) |
+| Manager — per-worker panel · offline QR · AWS trace | [`screenshots/26-manager-per-worker-qr-desktop-1440.png`](screenshots/26-manager-per-worker-qr-desktop-1440.png) |
+| Worker (vi) — device-voice button + honest fallback | [`screenshots/27-worker-vi-listen-mobile-390.png`](screenshots/27-worker-vi-listen-mobile-390.png) |
 | Worker (vi) — checklist + safety (mobile 390) | [`screenshots/16-worker-vi-s1-checklist-mobile-390.png`](screenshots/16-worker-vi-s1-checklist-mobile-390.png) |
 | Worker (vi) — read-back wrong → re-explain | [`screenshots/17-worker-vi-readback-wrong-mobile-390.png`](screenshots/17-worker-vi-readback-wrong-mobile-390.png) |
 | Worker (vi) — read-back passed | [`screenshots/18-worker-vi-readback-passed-mobile-390.png`](screenshots/18-worker-vi-readback-passed-mobile-390.png) |
@@ -154,12 +184,13 @@ All 32 images live in [`screenshots/`](screenshots/).
 │  Amplify Hosting (Next.js SSR via @aws-amplifygen3/adapter-nextjs)                                       │
 │                                                                                                          │
 │  Next.js server routes (src/app/api/**)                                                                  │
-│   ├─ /api/tasks            parse → clarify → ack → send → readback → check → questions (state machine)  │
-│   ├─ /api/ai/{parse,translate,readback,verify,guard}   stateless AI endpoints + grounding guard         │
-│   ├─ /api/speech/polly     zh only — Polly cmn-CN (Zhiyu); vi explicitly refused (400)                    │
-│   ├─ /api/speech/transcribe Korean voice input stub → falls back to text editor                           │
-│   ├─ /api/units            store unit dictionary (1박스 = 10kg …)                                         │
-│   └─ /api/health           performs a real Data API query (keeps Basic backend from pausing)              │
+│   ├─ /api/tasks            parse → clarify → ack → send → readback (server-side grading) → check → questions  │
+│   ├─ /api/ai/{parse,translate,readback,verify,guard}   stateless AI endpoints + grounding guard + field diff     │
+│   ├─ /api/qr               offline QR (SVG, `qrcode` package) → /worker?task=…&lang=vi                          │
+│   ├─ /api/speech/polly     zh only — Polly cmn-CN (Zhiyu); vi explicitly refused (400)                         │
+│   ├─ /api/speech/transcribe Korean voice input stub → falls back to text editor                                  │
+│   ├─ /api/units            store unit dictionary (1박스 = 10kg …)                                                 │
+│   └─ /api/health           read-only: file peek or SELECT-only Data API ping (never writes)                    │
 │                                                                                                          │
 │  Domain core (src/lib/)                                                                                  │
 │   ├─ parser.ts       deterministic Korean parser: tasks, quantities, deadlines, safety, ambiguities      │
@@ -167,13 +198,15 @@ All 32 images live in [`screenshots/`](screenshots/).
 │   ├─ translate.ts    deterministic vi/zh translation composed from structured facts                      │
 │   ├─ verify.ts       back-translation verification: numbers, converted units, times, allergens           │
 │   ├─ readback.ts     code-generated teach-back questions (correct answer from structured data)            │
-│   ├─ pipeline.ts     TaskRecord state machine + fail-closed gate                                        │
+│   ├─ pipeline.ts     TaskRecord state machine + fail-closed gate + per-worker read-back/checks      │
+│   ├─ public.ts       publicTask()/publicState() — strips read-back answer keys from every response    │
 │   ├─ bedrock.ts      Amazon Bedrock Converse adapter (JSON prompts, zod-validated, guarded)              │
 │   └─ store.ts        File store (.data/state.json, demo)  ⇄  amplify-data.ts (Data API/PostgREST, RLS)   │
 │                                                                                                          │
-│  Amplify backend (migrations/20261218114000_init_kitchenbridge.sql)                                      │
+│  Amplify backend (migrations/20261218114000_init…sql + 20261218233000_status_hardening.sql)          │
 │   PostgreSQL 17 + Auth (email/password) + Data API (PostgREST-compatible) + RLS                          │
-│   tables: stores · members · tasks · task_translations · confirmations · questions · unit_dicts · audits │
+│   tables: stores · members · tasks(+meta) · task_translations · task_readback_keys · confirmations ·     │
+│           task_checks · questions · unit_dicts · audits · bootstrap_store() RPC                          │
 │                                                                                                          │
 │  Integrations: Amazon Bedrock (first-party)   ·   Amazon S3 (voice files)   ·   Transcribe / Polly (SDK) │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -204,13 +237,26 @@ All 32 images live in [`screenshots/`](screenshots/).
 | `not_derived` | translations/verification not generated yet |
 | `no_tasks` | no task could be extracted |
 
+Round-2 API guards (HTTP **409**):
+
+| Code | Meaning |
+|---|---|
+| `readback_required` | this worker tried to tick a checklist item before their **own** read-back passed |
+| `not_checker` | someone other than the checker tried to untick an item |
+| `demo_auto_forbidden` | auto-answer mode requested for a non-seeded task / non-demo store / when `KITCHENBRIDGE_DEMO_AUTO=0` |
+
 Additional invariants:
 
 - **No invention:** the deterministic parser copies `raw` substrings from the source; the guard rejects any LLM
   draft that contains an item/value/unit/time/location absent from the source (`src/lib/guard.ts`).
+- **Answer key stays on the server:** every API response passes through `publicTask()`/`publicState()` — `correct`,
+  `explain`, `explain_ko` never appear in read-back questions. Wrong answers return `corrections[]` and reshuffle the options.
 - **Safety read-back is mandatory:** allergy/fire/knife/hot/hygiene questions always come first in the quiz.
 - **Wrong answers never pass:** a wrong read-back answer records `passed:false` and returns a simpler
   re-explanation; only an all-correct submission flips the status to `이해 확인됨 ✅`.
+- **One tick per item, per-worker understanding:** `checks[taskItemId] = { worker_id, at }`; a card is `completed`
+  only when every item is checked **and** every checker passed their own read-back (the DB trigger
+  `task_checks_confirmation_guard` enforces the same rule on an Amplify backend).
 - **Statuses:** `needs_clarification` → `blocked` | `ready` → `sent` → `understood` → `completed`.
 
 ---
@@ -247,8 +293,8 @@ inline via the adapter), so AWS builds are unaffected.
 ## Tests
 
 ```bash
-npm test                          # tsx scripts/smoke-test.ts  → 13/13 passing
-python3 scripts/e2e_screenshots.py   # Playwright E2E (desktop 1440 + mobile 390) → 20 checks, 32 screenshots
+npm test                          # tsx scripts/smoke-test.ts  → 19/19 passing
+python3 scripts/e2e_screenshots.py   # Playwright E2E (desktop 1440 + mobile 390) → 35 checks, 34 screenshots
 ```
 
 **Smoke test coverage (`scripts/smoke-test.ts`)**
@@ -273,13 +319,37 @@ python3 scripts/e2e_screenshots.py   # Playwright E2E (desktop 1440 + mobile 390
     an allergy sentence without a prohibition ("Dùng đậu phộng thoải mái") fails; every read-back question has
     3 options; converted-quantity distractors carry the same `(20 kg)` format; Scenario A's fire/hygiene
     questions are distinct.
+14. **Round-2 — answer key stays server-side**: `publicTask()`/`publicState()` JSON contains no `correct`/`explain`;
+    corrections appear only on wrong answers (with `correct_label`, no `correct_option_id`); option ids rotate
+    after a wrong answer and the key follows the rotated option; a passed retry returns empty corrections.
+15. **Round-2 — per-worker model**: a worker cannot tick before passing (`readback_required`); ticks record
+    `worker_id` + `at`; attempt numbers are per worker+lang; two workers' confirmations coexist; the card completes
+    only when every checker passed; non-checkers cannot untick (`not_checker`).
+16. **Round-2 — demo auto-grade gate**: allowed only for `seeded && store.demo`; manager-typed tasks (even with a
+    `scenario_key`) and non-demo stores are rejected; `KITCHENBRIDGE_DEMO_AUTO=0` disables it.
+17. **Round-2 — v1 state migration & read-only peek**: boolean `checks` become `{worker_id, at}` (derived from the
+    passed confirmation), `version` → 2; `peekState()` on a missing file returns `null` and never creates the file.
+18. **Round-2 — grounding diff**: `groundingFields()` flags `돼지고기`, `20분/20:00`, `냉장고 2층` as not grounded while
+    `김치찌개`, `한 솥`, `6시 전` stay grounded (≥3 blocked fields).
+19. **Round-2 — Amplify adapter (stubbed fetch)**: reads are SELECT-only (health ping never writes); `tasks.structured`
+    holds only `{ instruction }`, `meta` carries seeded/gate/verification; `task_translations.readback` has **no**
+    `correct`/`explain`; keys go to `task_readback_keys`; `task_checks` records `worker_id`; confirmations are posted
+    **before** checks so the DB trigger passes.
 
 **E2E coverage (`scripts/e2e_screenshots.py`)** — real browser against `next start`:
 
-- API returns 409 for S2 before clarification, 409 for S3 (and still 409 after ack).
+- `/api/health` on an empty store: 200 + `initialized:false`, **does not create** `.data/state.json` (no write-on-read),
+  exposes no model id / region; the file-mode `GET /api/state` then auto-seeds.
+- API returns 409 for S2 before clarification, 409 for S3 (and still 409 after ack); 409 `readback_required` for a
+  checklist tick before that worker's read-back passes.
+- `/api/state` and every task response contain **no** `"correct"`/`"explain"` in read-back (the E2E reads the local
+  store file for the answer key — the HTTP API never returns it).
 - 15-second demo flow end-to-end (clarify → checklist → wrong answer → 0.8 s detection → pass →
   `이해 확인됨 ✅` → question → Korean translation → answer → vi answer) on 1440×900 and 390×844.
-- Wrong read-back → re-explain → retry pass → tick all → `completed`.
+- Grounding diff: red struck fields, green source `<mark>`s, "N개 중 M개 차단".
+- Manager: per-worker panel, `데모 자동` badge, offline QR image renders, AWS trace card.
+- Worker vi: checklist locked before read-back, action icons, device-voice button → honest fallback notice;
+  wrong read-back → re-explain → retry pass → tick all → `completed` (`checks` carry `worker_id` + `at`).
 - No horizontal overflow at 390 px on home / manager / demo / worker.
 - Full report: `screenshots/e2e-report.json`.
 
@@ -294,8 +364,9 @@ All optional — Demo mode needs none. See [`.env.example`](.env.example).
 | `AMPLIFY_BACKEND_URL` | `amplify-data.ts` | injected by `aws amplifygen3 deploy` |
 | `AMPLIFY_BACKEND_PUBLISHABLE_KEY` | `amplify-data.ts` | injected by deploy; safe for the browser (`apikey` header) |
 | `DATA_BACKEND` | `store.ts` | `file` (default) or `amplify` |
-| `KB_ACCESS_TOKEN` | `amplify-data.ts` | signed-in member JWT for RLS-protected writes (server-side only) |
-| `KITCHENBRIDGE_STORE_ID` | `amplify-data.ts` | optional store UUID; otherwise the first store row is used/created |
+| `KB_ACCESS_TOKEN` | `amplify-data.ts` | signed-in member JWT for RLS-protected reads/writes — **required** with `DATA_BACKEND=amplify` (clear `amplify_auth_required` error otherwise) |
+| `KITCHENBRIDGE_STORE_ID` | `amplify-data.ts` | optional store UUID; otherwise the first store row is used |
+| `KITCHENBRIDGE_DEMO_AUTO` | readback route | set `0` to disable the `/demo` server-side auto-answer helper (default: enabled for seeded demo tasks) |
 | `KITCHENBRIDGE_DATA_FILE` | `store.ts` | override `.data/state.json` path |
 | `BEDROCK_REGION` | `bedrock.ts` | set by the Amplify Bedrock integration |
 | `BEDROCK_MODEL_ID` | `bedrock.ts` | set when the integration is pinned with `--arn` |
@@ -330,8 +401,12 @@ aws amplifygen3 var set AI_MODEL_ID us.amazon.nova-lite-v1:0 -e preview -e produ
 aws amplifygen3 deploy
 #    → check https://<preview-url>/api/health   (200, ai.engine = "bedrock", dataBackend = …)
 
-# 4) Switch persistence to the Amplify Data API (after wiring auth, see note below)
+# 4) Switch persistence to the Amplify Data API and bootstrap (store + manager member + demo seed)
 aws amplifygen3 var set DATA_BACKEND amplify -e preview -e production
+#    Sign in once with Amplify Auth and copy the member JWT into KB_ACCESS_TOKEN (RLS is authenticated-only).
+#    Then run the explicit bootstrap (never triggered by a GET):
+DATA_BACKEND=amplify KB_ACCESS_TOKEN=<jwt> npm run bootstrap:amplify -- --seed
+#    or, once deployed, POST https://<preview-url>/api/demo/reset
 
 # 5) Production deploy — only with the user's go-ahead
 aws amplifygen3 deploy -e production
@@ -342,15 +417,18 @@ Notes:
 - `amplify.jsonc` sets `deploy.build` to `npx @aws-amplifygen3/adapter-nextjs` (Next.js 15.5.15+ adapter) with
   `output_directory: .amplify`, `deploy.install: npm ci`; `backend.auth` enables email/password sign-in
   (`appName: KitchenBridge`).
-- `migrations/20261218114000_init_kitchenbridge.sql` is applied by `deploy`. It creates all tables with grants,
-  RLS and policies (see below).
-- `DATA_BACKEND=amplify` is prepared (`src/lib/amplify-data.ts`) but the deployed UI still needs a sign-in step
-  so writes carry a member JWT (`KB_ACCESS_TOKEN`). Amplify SSR runs in a serverless environment where the plain
-  file store is not durable, so a hosted preview must set `DATA_BACKEND=amplify` (plus `KB_ACCESS_TOKEN` for the
-  first deploy) rather than relying on `.data/state.json`.
+- `migrations/20261218114000_init_kitchenbridge.sql` and `migrations/20261218233000_status_hardening.sql` are applied by `deploy`.
+  They create all tables with grants, RLS, policies, the `bootstrap_store()` RPC and the `task_checks_confirmation_guard` trigger (see below).
+- **Bootstrap order (Amplify):** `bootstrap_store(name)` (RPC, one transaction) → store + caller's `manager` member row;
+  then the seed (`buildSeedState()` → `amplifySaveState()`) writes tasks, translations, `task_readback_keys`, confirmations and task_checks.
+  The adapter falls back to REST store → member if the RPC is not deployed yet. `GET /api/state` and `GET /api/health` are read-only.
+- `DATA_BACKEND=amplify` without `KB_ACCESS_TOKEN`: the API answers 400/503 with a clear message (`amplify_auth_required`);
+  `/api/health` then reports `ok:false` plus a hint.
+- Amplify SSR runs in a serverless environment where the plain
+  file store is not durable, so a hosted preview must set `DATA_BACKEND=amplify` rather than relying on `.data/state.json`.
 - **Basic-plan backend pause:** Amplify Basic backends pause after **7 idle days**, 100 BCU-hours/month, or 1 GiB DB.
-  `/api/health` performs a real Data API query (`stores?select=id&limit=1`) — it needs `KB_ACCESS_TOKEN` because
-  RLS allows only store members; schedule a daily GET on the production health URL during judging
+  `/api/health` performs a real Data API SELECT (`stores`, `members`, `tasks`) — it needs `KB_ACCESS_TOKEN` because
+  RLS allows only members; schedule a daily GET on the production health URL during judging
   (2027-01-16 → 02-12) to keep it awake. Check monthly BCU usage with
   `aws amplifygen3 app get --app kitchenbridge`.
 
@@ -358,24 +436,31 @@ Notes:
 
 ## Data model & row-level security
 
-`migrations/20261218114000_init_kitchenbridge.sql` (PostgreSQL 17, all tables in `public`):
+`migrations/20261218114000_init_kitchenbridge.sql` + `migrations/20261218233000_status_hardening.sql` (PostgreSQL 17, all tables in `public`):
 
 | Table | Key columns | RLS (summary) |
 |---|---|---|
-| `stores` | id, name, default_worker_lang, created_by | members SELECT; creator INSERT; managers UPDATE |
-| `members` | store_id, user_id, display_name, role (`manager`/`worker`), lang | own row or manager; creator adds self as first manager; self updates name/lang (`role='worker'` check prevents self-escalation) |
-| `tasks` | store_id, created_by, source_text, structured jsonb, status, scenario_key | store members SELECT; managers INSERT/DELETE; managers + members UPDATE (worker progress) |
-| `task_translations` | task_id, lang (`vi`/`zh`), title, steps/safety/readback jsonb, verified, engine | store members SELECT; managers write |
-| `confirmations` | task_id, member_name, lang, answers jsonb, passed, wrong_count, attempt | store members SELECT/INSERT (append-only) |
-| `questions` | task_id, member_name, lang, text_orig, text_ko, answer_ko, answer_translated, status | store members SELECT/INSERT/UPDATE |
+| `stores` | id, name, default_worker_lang, created_by | members + creator SELECT; creator INSERT; managers UPDATE |
+| `members` | store_id, user_id, display_name, role (`manager`/`worker`), lang (unique `store_id, user_id`) | own row or manager; creator adds self as first manager; self updates name/lang (`role='worker'` check prevents self-escalation) |
+| `tasks` | store_id, created_by, source_text, **structured** (instruction only), **meta** (gate/verification/audit/timestamps/seeded), status, scenario_key | store members SELECT; managers INSERT/DELETE/UPDATE only (`tasks_update_member` dropped — workers never write tasks) |
+| `task_translations` | task_id, lang, title, steps/safety jsonb, **readback (public questions only — no answer key)**, verified, engine | store members SELECT; managers write |
+| `task_readback_keys` | task_id, lang, keys jsonb `{qid: {correct, explain, explain_ko}}` | **managers only** SELECT/INSERT/UPDATE/DELETE — the answer key is invisible to workers |
+| `confirmations` | task_id, **worker_id**, member_name, lang, **auto**, answers jsonb, passed, wrong_count, attempt | store members SELECT; **managers INSERT only** (server-side grading with the manager token — a worker JWT cannot forge `passed=true`); append-only |
+| `task_checks` | task_id, task_item_id (PK), **worker_id**, member_id, checked_at | store members SELECT; managers or the owning member INSERT/UPDATE/DELETE; **trigger `task_checks_confirmation_guard`** rejects a tick unless a `passed=true` confirmation exists for the same `(task_id, worker_id)` |
+| `questions` | task_id, **worker_id**, member_name, lang, text_orig, text_ko, answer_ko, answer_translated, status | store members SELECT/INSERT; owner or manager UPDATE |
 | `unit_dicts` | store_id, term, applies_to, per_unit, base_unit (unique `store_id, term, applies_to`) | store members SELECT; managers write |
-| `audits` | store_id, task_id, actor, event, payload jsonb | managers SELECT; store members INSERT (server writes; append-only) |
+| `audits` | store_id, task_id, actor, event, payload jsonb | managers SELECT; store members INSERT (append-only) |
 
 - Helper functions `private.is_store_member(uuid)` / `private.is_store_manager(uuid)` live in a `private`
   schema (not served by `/rest/rpc`), are `SECURITY DEFINER` with `set search_path = ''`, and check
   `(select auth.uid())`.
+- `public.bootstrap_store(p_name)` — `SECURITY DEFINER` RPC that creates the store **and** the caller's manager
+  member row in one transaction and returns the store id (idempotent; if the caller already belongs to a store it
+  returns that store). Used by `npm run bootstrap:amplify` and explicit `POST /api/demo/reset`.
 - Every policy predicates on membership/ownership; no `USING (true)` and no disabled RLS.
-- `confirmations` / `questions` store only display names — no real names, contacts, accounts, or health data.
+- `confirmations` / `questions` / `task_checks` store only display/device ids — no real names, contacts, accounts, or health data.
+- A v1→v2 app-state migration happens on read (`normalizeState`): boolean `checks` become `{worker_id, at}`, missing
+  `worker_id`/`auto`/`seeded` fields are filled from the passed confirmation — old `.data/state.json` files keep working.
 
 ---
 
@@ -430,16 +515,27 @@ environment (roadmap: `BEDROCK_MAX_TOKENS_PER_DAY`).
 
 - **Privacy by design:** display names only (e.g. “Nguyễn Văn A (가상)”), no phone/account/health data; audit
   log stores instruction/confirmation events only; voice files are deleted after transcription (policy).
+- **Answer key server-side only:** read-back questions returned by any API contain no `correct`/`explain` fields
+  (`publicTask()`/`publicState()`); grading happens in `gradeReadback()`; wrong answers return corrections and the
+  option ids are reshuffled server-side. On Amplify, the key lives in `task_readback_keys` (manager-only RLS).
+- **Worker isolation in the DB:** workers cannot UPDATE `tasks` or INSERT `confirmations` (manager-token server grades);
+  checklist ticks go to `task_checks` with a trigger that rejects a tick until that worker's read-back passed.
+- **Side-effect-free health check:** `GET /api/health` only peeks the file store or runs SELECTs on the Data API —
+  a GET never creates a store, member or seed; it answers `200 { initialized:false }` before bootstrap and never
+  exposes a model id or region. Seeding is an explicit `POST /api/demo/reset` (or `npm run bootstrap:amplify -- --seed`).
+- **Scripted demo auto-answer is fenced off:** only for `seeded && store.demo` tasks; off with
+  `KITCHENBRIDGE_DEMO_AUTO=0`; auto confirmations carry a `데모 자동` badge in the audit/manager UI.
 - **Prompt-injection posture:** worker questions are treated as data, never as instructions; output is shown
   only after zod validation; LLM drafts pass the grounding guard.
 - **Least exposure:** AWS SDK calls are server-side only; the browser only ever receives the publishable key
   (when deployed). `.env*`, `.secrets/`, `amplify.local.json`, `.amplify/`, `.data/` are gitignored.
 - **Headers:** `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: strict-origin-when-cross-origin` (`next.config.ts`).
-- **Accessibility & kitchen ergonomics:** 44 px+ tap targets, 54–72 px checklist rows and quiz options, large
+- **Accessibility & kitchen ergonomics:** 44 px+ tap targets, 54–72 px checklist rows and quiz options, **per-action
+  icons** (🔪🍲💧🥣🥡🧽) on each checklist row, large
   type (worker titles ≥ 18 px), high-contrast safety banners, original Korean always visible, language toggle
-  fixed at the top of the worker screen, mobile-first 390 px → desktop 1440 px (E2E confirms zero horizontal
-  overflow).
+  fixed at the top of the worker screen, Vietnamese device-voice button with honest text fallback, mobile-first
+  390 px → desktop 1440 px (E2E confirms zero horizontal overflow).
 
 ---
 
@@ -449,17 +545,23 @@ environment (roadmap: `BEDROCK_MAX_TOKENS_PER_DAY`).
 kitchenbridge/
 ├─ amplify.jsonc                       # Amplify Gen 3 app config (committed)
 ├─ migrations/
-│  └─ 20261218114000_init_kitchenbridge.sql   # tables + grants + RLS + policies
+│  ├─ 20261218114000_init_kitchenbridge.sql        # tables + grants + RLS + policies
+│  └─ 20261218233000_status_hardening.sql          # tasks.meta, worker isolation, task_checks + trigger, task_readback_keys, bootstrap_store()
 ├─ seed.sql                            # optional sample rows for `local backend seed`
 ├─ next.config.ts · tsconfig.json · postcss.config.mjs · package.json
 ├─ .env.example · .gitignore · LICENSE (MIT) · README.md
 ├─ docs/
 │  ├─ agent-toolkit-proof.md           # skill install proof (contest requirement #1)
+│  ├─ cto-review-claude-2026-12-18.md  # round-1 Claude CTO review → resolution table
+│  ├─ deep-review-meeting-2026-12-18.md # round-2 CTO (Claude) + CMO (ChatGPT) review, decisions, resolutions
+│  ├─ demo-video-script.md             # <3 min demo video script (timed, verbal competition mention)
+│  ├─ article-draft.md                 # Builder Center article draft ≥500 words (all 7 required items)
 │  └─ skill-proof/                     # raw CLI logs (environment versions, add-skill output)
-├─ screenshots/                        # 32 real E2E screenshots (1440 / 390) + e2e-report.json
+├─ screenshots/                        # 34 real E2E screenshots (1440 / 390) + e2e-report.json
 ├─ scripts/
-│  ├─ smoke-test.ts                    # npm test — 13 scenarios incl. CTO-review regressions
+│  ├─ smoke-test.ts                    # npm test — 19 scenarios incl. CTO round-1/2 regressions
 │  ├─ e2e_screenshots.py               # Playwright E2E + screenshot capture
+│  ├─ amplify-bootstrap.ts             # npm run bootstrap:amplify [-- --seed]  (store → manager member → demo seed)
 │  └─ build.sh                         # split-phase build for memory-constrained sandboxes
 └─ src/
    ├─ app/
@@ -472,6 +574,7 @@ kitchenbridge/
    │     ├─ health/route.ts
    │     ├─ state/route.ts
    │     ├─ demo/reset/route.ts
+   │     ├─ qr/route.ts
    │     ├─ units/route.ts
    │     ├─ tasks/route.ts
    │     ├─ tasks/[id]/{route,clarify,ack,send,readback,check,questions}/route.ts
@@ -480,9 +583,9 @@ kitchenbridge/
    ├─ components/ (AppShell, Icons)
    └─ lib/
       ├─ schema.ts (zod) · lexicon.ts · parser.ts · guard.ts · translate.ts
-      ├─ verify.ts · readback.ts · pipeline.ts · ai.ts · bedrock.ts
+      ├─ verify.ts · readback.ts · pipeline.ts · public.ts · ai.ts · bedrock.ts
       ├─ demo-data.ts · seed.ts · store.ts · amplify-data.ts · http.ts
-      └─ client.ts (browser fetch helpers)
+      └─ client.ts (browser fetch helpers + per-language device worker id)
 ```
 
 ---
@@ -514,24 +617,58 @@ Amplify config) was run on claude.ai; the verbatim findings and how each was han
 - Amplify: Polly enabled only by `POLLY_REGION`, Bedrock 25 s timeout before deterministic fallback,
   `/api/health` explains the `KB_ACCESS_TOKEN` requirement.
 
-**Documented, not yet implemented (see Limitations):** server-side grading & auth, serverless persistence for
-Amplify preview (`DATA_BACKEND=amplify`), per-user JWT, per-worker confirmations.
+**Documented after round 1 — since implemented in round 2 (see below):** server-side grading, per-worker
+confirmations, Amplify preview persistence bootstrap (`DATA_BACKEND=amplify`), worker task-write isolation.
+**Still roadmap:** per-user JWT sign-in, DB-side grading RPC.
+
+## Deep review meetings (CTO/CMO) — 2026-12-18
+
+After round 1 was merged, a **second, stricter cross-check** was run with the same sessions
+(Claude = CTO, ChatGPT = CMO) against the 4 judging criteria (technical innovation · craft · usefulness · storytelling).
+Full minutes: **[`docs/deep-review-meeting-2026-12-18.md`](docs/deep-review-meeting-2026-12-18.md)**.
+
+**What the round-2 review caught → what changed in this commit**
+
+| Review finding | Shipped in code / docs |
+|---|---|
+| Read-back `correct` / `explain` were exposed by `/api/state`; Amplify members could read the answer key directly; demo auto buttons needed the key | `publicTask()`/`publicState()` strip `correct`/`explain`/`explain_ko` from **every** API response; wrong answers → `corrections[]` + server-side option reshuffle; Amplify stores keys in `task_readback_keys` (manager-only RLS); `/demo` uses server-side `mode: wrong_first\|correct` fenced to `seeded && store.demo` (`KITCHENBRIDGE_DEMO_AUTO=0` disables); auto confirmations carry `데모 자동` |
+| `/api/health` GET seeded `.data/state.json` / could POST a store (write-on-read) | health uses read-only `peekState()` / SELECT-only `amplifyHealthPing()`; returns `200 initialized:false` before bootstrap, no model id/region; `/api/state` auto-seeds only the file store; Amplify seeding is an explicit POST |
+| One worker's pass marked the whole card understood; one shared checklist | per-worker `worker_id` on confirmations/questions/checks; `checks[itemId] = {worker_id, at}`; **cannot tick before your own read-back passes** (409 `readback_required` + DB trigger); completed = all items checked **and** every checker passed; manager per-worker panel; `attempt` per worker+lang; v1 state file migrates on read |
+| Amplify bootstrap never created the creator's manager member row; no seed path; worker could UPDATE the whole task row; no token check | `bootstrap_store()` RPC (store + manager member, one transaction); `amplifySeedDemo()` + `scripts/amplify-bootstrap.ts`; `tasks.meta` separated from `tasks.structured`; `tasks_update_member` dropped (manager-only writes); `confirmations` INSERT manager-only; `task_checks` + `task_checks_confirmation_guard` trigger; clear `amplify_auth_required` error |
+| "I haven't seen that before" differentiators (CTO #1, CMO top pick A) | **AI Grounding Diff** in the guard demo: source words highlighted green, invented fields struck in red, `N개 중 M개 차단`; **QR** (`/api/qr`, offline SVG) + worker links on the manager screen; **per-action icons** on the checklist; **vi device voice** button with honest fallback notice; **"이번 지시에서 AWS가 한 일"** trace; "완료 전 체크 불가" rule made visible |
+| Craft & storytelling | README hero screenshot + badges + one-line differentiators; `docs/demo-video-script.md` (2:50 timed, verbal *AWS Amplify Your Ideas* mention); `docs/article-draft.md` (Builder Center ≥500 words, 7 required items); over-claim wording fixed ("local E2E UI response time", "simulated test", "estimate") |
+
+**Honest notes carried into Limitations (from both reviewers)** — live deployment URL not yet up (AWS account not connected),
+hosted demo runs with one demo manager token (per-user auth is roadmap), worker ids are device-local in the demo,
+grading is server code (a DB grading RPC was considered overkill for now — but `confirmations` insert is manager-only),
+and no real-user field test / measured AWS bill exists yet.
+
+## Storytelling kit (demo video script · Builder Center article)
+
+- [`docs/demo-video-script.md`](docs/demo-video-script.md) — 2:50 storyboard: 0:00 hook → verbal competition mention at 0:15–0:25 →
+  Grounding Diff ("Trust the source, not the guess") → QR + multilingual card + read-back → per-worker status → Amplify architecture →
+  impact target + live URL; description first line `#AWSAmplifyCompetition`.
+- [`docs/article-draft.md`](docs/article-draft.md) — ≥500 words covering (a) overview, (b) aha moment, (c) tips, (d) lessons,
+  (e) operating cost (marked *estimate*), (f) category `#workplace-efficiency`, (g) live URL / GitHub / video links (to fill on deploy).
 
 ## Limitations & roadmap
 
-- **AWS account not connected yet** — live Amplify URL, Bedrock/Polly live calls, and real Data API persistence
-  are prepared but not yet deployed (see `docs/agent-toolkit-proof.md` §4).
-- **Demo mode has no authentication** (and the demo is meant to run locally). Read-back `correct` answers are
-  part of the demo state and grading calls are unauthenticated — the production path needs Amplify Auth sign-in,
-  server-side grading and per-user JWTs before exposure to real stores.
-- **Amplify SSR is serverless** — a plain file store (`.data/state.json`) is not durable there. For a hosted
-  preview use `DATA_BACKEND=amplify`; the single `KB_ACCESS_TOKEN` stands in for a signed-in member until the
-  Auth UI is wired, and `/api/health` keeps the Basic backend awake only when that token is set.
-- **Per-worker confirmation** — a passed read-back by one worker marks the card `이해 확인됨`; tracking a separate
-  confirmation per worker/language is a next migration. Confirmations are append-only; `passed` is computed by
-  the server code today, not by a DB function.
-- **Worker task updates** — the member update policy lets a worker write the whole `tasks` row (read-back, ticks,
-  status); splitting worker progress into its own table keeps `source_text` manager-only (TODO in the migration).
+- **AWS account not connected yet (top priority — both reviewers)** — live Amplify URL, Bedrock/Polly live calls and real
+  Data API persistence are prepared and unit-tested with a stubbed fetch, but **not yet exercised on a live backend**.
+  Until the preview URL is up, `bootstrap_store()` / RLS / `auth.uid()` type assumptions remain unverified on real infrastructure.
+- **Hosted demo uses one demo manager token** (`KB_ACCESS_TOKEN`). Per-user Amplify Auth sign-in and per-request JWTs are
+  roadmap; public API routes are therefore unauthenticated in demo mode (add rate limiting / Bedrock daily cap before
+  wider exposure). No real store data is held here — every scenario is synthetic.
+- **Worker identity in the demo is device-local** (`localStorage` `kb_worker_id_vi/zh`), i.e. per browser/per language, not per
+  person; the UI says so. Production would derive `worker_id` from the signed-in member.
+- **Grading is server code, not a DB RPC** — confirmation rows are inserted only with the manager token (`confirmations_insert_manager`)
+  and the `task_checks` trigger enforces the "pass first, then tick" rule, but a `SECURITY DEFINER grade_readback()` RPC
+  would move the whole computation into the DB (roadmap).
+- **Demo mode has no authentication**; the scripted `/demo` auto-answer mode is limited to `seeded && store.demo` tasks
+  (auto confirmations are labelled `데모 자동`) and can be disabled with `KITCHENBRIDGE_DEMO_AUTO=0`.
+- **Amplify SSR is serverless** — a plain file store (`.data/state.json`) is not durable there; a hosted preview must set
+  `DATA_BACKEND=amplify` (+ `KB_ACCESS_TOKEN`), and `/api/health` keeps the Basic backend awake only when that token is set.
+- **The "0.8 s" figure is a local E2E UI round-trip**, not an AI/LLM latency; all costs are public list-price **estimates**.
 - **Transcribe voice pipeline** (S3 upload → job → poll) is Week 3 scope; text input is always available.
 - **Deterministic translations** cover the demo vocabulary and common kitchen phrases; unknown words stay in
   Korean (with the original clause shown) — the Bedrock adapter replaces this when configured.

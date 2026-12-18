@@ -1,5 +1,6 @@
 import { handleError, jsonError, jsonOk, readJson } from "@/lib/http";
 import { clarifyTask } from "@/lib/pipeline";
+import { publicTask } from "@/lib/public";
 import { mutateState } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +26,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       return { state, result: out };
     });
 
-    return jsonOk({ task: result.record, unit_dict: result.unitDict });
+    return jsonOk({ task: publicTask(result.record), unit_dict: result.unitDict });
   } catch (err) {
     return handleError(err);
   }

@@ -1,4 +1,5 @@
 import { handleError, jsonError, jsonOk } from "@/lib/http";
+import { publicTask } from "@/lib/public";
 import { loadState } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +11,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     const state = await loadState();
     const task = state.tasks.find((t) => t.id === id);
     if (!task) return jsonError("not_found", "작업을 찾을 수 없습니다.", 404);
-    return jsonOk({ task });
+    return jsonOk({ task: publicTask(task) });
   } catch (err) {
     return handleError(err);
   }

@@ -1,5 +1,5 @@
 {
-  "base": "http://127.0.0.1:52247",
+  "base": "http://127.0.0.1:33091",
   "screenshots": [
     "01-home-desktop-1440.png",
     "02-manager-clarify-blocked-desktop-1440.png",
@@ -15,11 +15,13 @@
     "12-demo-guard-hallucination-blocked-desktop-1440.png",
     "13-demo-guard-clean-passed-desktop-1440.png",
     "14-manager-understood-after-demo-desktop-1440.png",
+    "26-manager-per-worker-qr-desktop-1440.png",
     "15-manager-ready-to-send-desktop-1440.png",
     "16-worker-vi-s1-checklist-mobile-390.png",
     "17-worker-vi-readback-wrong-mobile-390.png",
     "18-worker-vi-readback-passed-mobile-390.png",
     "19-worker-vi-all-done-mobile-390.png",
+    "27-worker-vi-listen-mobile-390.png",
     "20-worker-zh-checklist-mobile-390.png",
     "21-worker-zh-listen-mobile-390.png",
     "22-worker-vi-question-asked-mobile-390.png",
@@ -35,6 +37,26 @@
     "36-manager-safety-conflict-blocked-mobile-390.png"
   ],
   "checks": [
+    {
+      "name": "health GET on empty store is 200 + initialized:false",
+      "ok": true,
+      "detail": "{\"initialized\": false, \"tasks\": null, \"hints\": [\"State file not created yet. Open / or POST /api/demo/reset to seed the demo kitchen.\"]}"
+    },
+    {
+      "name": "health GET did NOT create .data/state.json (no write-on-read)",
+      "ok": true,
+      "detail": "/workspace/projects/kitchenbridge/.data/state.json"
+    },
+    {
+      "name": "health exposes no model id / region value",
+      "ok": true,
+      "detail": "{\"ai\": {\"engine\": \"deterministic\", \"bedrock_configured\": false, \"model_configured\": false}, \"polly\": {\"configured\": false, \"zhVoice\": \"Zhiyu\"}}"
+    },
+    {
+      "name": "file-mode GET /api/state auto-seeds the demo store",
+      "ok": true,
+      "detail": ""
+    },
     {
       "name": "reset 200",
       "ok": true,
@@ -76,7 +98,32 @@
       "detail": "⏱ 오답 감지 0.8초"
     },
     {
+      "name": "grounding diff shows blocked fields",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "grounding diff marks source words (mark)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "grounding diff has red struck chips",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "manager sees 2 read-back attempts (wrong then pass)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "per-worker row names the demo worker",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "QR image renders (server-generated SVG)",
       "ok": true,
       "detail": ""
     },
@@ -101,9 +148,39 @@
       "detail": ""
     },
     {
+      "name": "API response never contains read-back answer keys",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/api/state never contains read-back answer keys",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "check rows are locked before read-back passes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "checking before pass is rejected by the API (409 readback_required)",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "S1 completes after readback pass + all checks",
       "ok": true,
       "detail": "completed"
+    },
+    {
+      "name": "checks record who & when (worker_id + at)",
+      "ok": true,
+      "detail": "{\"task-1\": {\"worker_id\": \"vi-7b8e5e82\", \"at\": \"2026-12-18T12:35:34.612Z\"}, \"task-2\": {\"worker_id\": \"vi-7b8e5e82\", \"at\": \"2026-12-18T12:35:34.879Z\"}, \"task-3\": {\"worker_id\": \"vi-7b8e5e82\", \"at\": \"2026-"
+    },
+    {
+      "name": "vi listen shows device-voice / honest fallback notice",
+      "ok": true,
+      "detail": "Thiết bị này không có giọng đọc tiếng Việt — hãy đọc chữ lớn bên dưới (Amazon Polly không hỗ trợ tiếng Việt)."
     },
     {
       "name": "zh listen gives Polly/Web Speech/fallback notice",

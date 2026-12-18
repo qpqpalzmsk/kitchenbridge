@@ -22,13 +22,15 @@ const INVARIANTS = [
   "알레르기 경고와 같은 재료를 쓰는 작업이 원문에 함께 있으면 안전 검증 실패로 발송을 차단한다 (fail-closed).",
   "번역문의 숫자·시간·알레르기를 원문과 역번역 대조해 하나라도 어긋나면 발송을 막는다.",
   "안전·알레르기 항목은 되읽기(Teach-back)를 필수로 통과해야 ‘이해 확인됨’이 된다.",
+  "되읽기 정답 키는 서버에만 있다 — 모든 API 응답에서 correct/explain을 제거하고 서버가 채점한다.",
+  "되읽기를 통과하지 않은 근로자는 항목을 체크할 수 없다 (DB 트리거 + API 409).",
 ];
 
 const ARCH = [
   { t: "Next.js 15 · Amplify Gen 3 호스팅", d: "App Router(React 19) + Tailwind. aws-amplify 스킬로 생성·배포 예정." },
-  { t: "PostgreSQL 17 + Auth + Data API(RLS)", d: "stores · members · tasks · task_translations · confirmations · questions · unit_dicts · audits" },
+  { t: "PostgreSQL 17 + Auth + Data API(RLS)", d: "stores · members · tasks · task_translations · task_readback_keys · confirmations · task_checks · questions · unit_dicts · audits" },
   { t: "Amazon Bedrock", d: "구조화·번역 보조. 모든 출력은 zod + 원문 가드 + 역번역 검증을 통과해야 UI에 표시." },
-  { t: "Amazon Transcribe · Polly", d: "한국어 음성(선택). Polly 듣기는 중국어(cmz-CN)만 — 베트남어는 텍스트·아이콘 전용." },
+  { t: "Amazon Transcribe · Polly", d: "한국어 음성(선택). Polly 듣기는 중국어(cmn-CN)만 — 베트남어는 텍스트·아이콘·기기 음성 전용." },
 ];
 
 export default function HomePage() {

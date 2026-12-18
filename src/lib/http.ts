@@ -12,7 +12,7 @@ export function jsonError(code: string, error: string, status = 400, extra: Reco
 export function handleError(err: unknown) {
   if (err instanceof PipelineError || (err && typeof err === "object" && "code" in err)) {
     const e = err as PipelineError;
-    const status = e.code === "blocked" ? 409 : e.code === "not_found" ? 404 : 400;
+    const status = e.code === "blocked" || e.code === "readback_required" || e.code === "not_checker" ? 409 : e.code === "not_found" ? 404 : e.code === "amplify_auth_required" ? 503 : 400;
     return jsonError(e.code, e.message, status, { reasons: e.reasons ?? [] });
   }
   console.error("[kitchenbridge api] unexpected error:", err);

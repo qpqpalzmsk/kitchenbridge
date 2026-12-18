@@ -1,5 +1,6 @@
 import { koAnswerToWorker, parseInstructionSmart, translateSmart, workerQuestionToKo } from "./ai";
 import { applyUnitDictToQuantity, recomputeConflicts, type ParseOptions } from "./parser";
+import { normalizeWorkerId } from "./public";
 import { generateReadback } from "./readback";
 import { verifyTranslation } from "./verify";
 import type {
@@ -102,11 +103,45 @@ export function recalcRecord(record: TaskRecord): TaskRecord {
 }
 
 export function allChecked(record: TaskRecord): boolean {
-  return record.structured.tasks.length > 0 && record.structured.tasks.every((t) => record.checks[t.id] === true);
+  return record.structured.tasks.length > 0 && record.structured.tasks.every((t) => Boolean(record.checks[t.id]));
 }
 
 export function hasPassedConfirmation(record: TaskRecord): boolean {
   return record.confirmations.some((c) => c.passed);
+}
+
+/**
+ * Demo auto-grading (server picks answers for the scripted /demo walkthrough) is allowed
+ * only for server-seeded demo tasks inside a demo store, and can be switched off with
+ * KITCHENBRIDGE_DEMO_AUTO=0. Manager-typed instructions can never be auto-answered.
+ */
+export function canAutoGrade(record: TaskRecord, storeDemo: boolean): boolean {
+  return record.seeded === true && storeDemo === true && process.env.KITCHENBRIDGE_DEMO_AUTO !== "0";
+}
+
+export function workerPassed(record: TaskRecord, workerId: string): boolean {
+  return record.confirmations.some((c) => c.passed && c.worker_id === workerId);
+}
+
+/** Worker ids that ticked at least one checklist item. */
+export function checkers(record: TaskRecord): string[] {
+  const ids = new Set<string>();
+  for (const t of record.structured.tasks) {
+    const mark = record.checks[t.id];
+    if (mark) ids.add(mark.worker_id);
+  }
+  return [...ids];
+}
+
+/**
+ * Completion rule (round-2 CTO review): every item is checked AND every worker who
+ * checked an item has passed their read-back. Items are checked once (one tick per
+ * item, recording who & when); understanding is confirmed per worker.
+ */
+export function completedByRule(record: TaskRecord): boolean {
+  if (!allChecked(record)) return false;
+  const who = checkers(record);
+  return who.length > 0 && who.every((w) => workerPassed(record, w));
 }
 
 export async function deriveArtifacts(record: TaskRecord): Promise<TaskRecord> {
@@ -143,6 +178,7 @@ export interface CreateTaskInput {
   unitDict: UnitDictEntry[];
   scenarioKey?: string | null;
   scenarioTitle?: string | null;
+  seeded?: boolean;
   parseOptions?: ParseOptions;
 }
 
@@ -157,6 +193,7 @@ export async function createTaskRecord(input: CreateTaskInput): Promise<TaskReco
     id: uid(),
     scenario_key: input.scenarioKey ?? null,
     scenario_title: input.scenarioTitle ?? null,
+    seeded: input.seeded ?? false,
     created_at: now,
     updated_at: now,
     source_text: source,
@@ -346,6 +383,8 @@ export interface ReadbackResult {
   passed: boolean;
   wrong_count: number;
   attempt: number;
+  worker_id: string;
+  auto: boolean;
   corrections: {
     question_id: string;
     prompt: string;
@@ -354,17 +393,28 @@ export interface ReadbackResult {
     correct_label: string;
   }[];
 }
+/** Rotate option ids/order so a retry never reuses the same option ids (server-side reshuffle). */
+function rotateOptions(questions: TaskRecord["readback"] extends null ? never : NonNullable<TaskRecord["readback"]>["vi"]): void {
+  for (const q of questions) {
+    const correctLabel = q.options.find((o) => o.id === q.correct)?.label;
+    const rotated = [...q.options.slice(1), ...q.options.slice(0, 1)].map((o, i) => ({ ...o, id: `o${i}` }));
+    q.options = rotated;
+    q.correct = rotated.find((o) => o.label === correctLabel)?.id ?? "o0";
+  }
+}
 
 export function gradeReadback(
   record: TaskRecord,
   lang: WorkerLang,
   answers: { question_id: string; option_id: string }[],
   memberName: string,
+  opts?: { workerId?: string; auto?: boolean },
 ): { record: TaskRecord; result: ReadbackResult } {
   if (!record.readback) throw new PipelineError("not_ready", "되읽기 질문이 아직 준비되지 않았습니다.");
   if (!LOCKED_STATUSES.includes(record.status)) {
     throw new PipelineError("not_sent", "주방장이 발송한 뒤에만 되읽기 확인을 할 수 있습니다.");
   }
+  const workerId = normalizeWorkerId(opts?.workerId, `demo-${lang}`);
   const questions = record.readback[lang];
   const answerMap = new Map(answers.map((a) => [a.question_id, a.option_id]));
   let wrong = 0;
@@ -376,13 +426,15 @@ export function gradeReadback(
   });
   const answeredAll = questions.every((q) => answerMap.has(q.id));
   const passed = answeredAll && wrong === 0;
-  const attempt = record.confirmations.filter((c) => c.lang === lang).length + 1;
+  const attempt = record.confirmations.filter((c) => c.lang === lang && c.worker_id === workerId).length + 1;
   const now = nowIso();
 
   const confirmation: Confirmation = {
     id: uid(),
+    worker_id: workerId,
     member_name: memberName,
     lang,
+    auto: opts?.auto === true,
     answers: graded,
     passed,
     wrong_count: wrong,
@@ -405,49 +457,72 @@ export function gradeReadback(
     const firstPass = !record.confirmations.slice(0, -1).some((c) => c.passed);
     if (firstPass) {
       record.understood_at = now;
-      record.status = allChecked(record) ? "completed" : "understood";
-      if (record.status === "completed") record.completed_at = now;
-      record.audit.push({ at: now, event: "readback.passed", detail: `lang=${lang} attempt=${attempt}` });
+      record.audit.push({ at: now, event: "readback.passed", detail: `lang=${lang} worker=${workerId} attempt=${attempt}${opts?.auto ? " (demo auto)" : ""}` });
+    } else {
+      record.audit.push({ at: now, event: "readback.passed", detail: `lang=${lang} worker=${workerId} attempt=${attempt}${opts?.auto ? " (demo auto)" : ""}` });
+    }
+    if (record.status !== "completed") {
+      record.status = completedByRule(record) ? "completed" : "understood";
+      if (record.status === "completed" && !record.completed_at) record.completed_at = now;
     }
   } else {
     record.audit.push({
       at: now,
       event: "readback.wrong_detected",
-      detail: `lang=${lang} wrong=${wrong} attempt=${attempt}`,
+      detail: `lang=${lang} worker=${workerId} wrong=${wrong} attempt=${attempt}`,
     });
+    // Server-side reshuffle: the next attempt gets fresh option ids/order.
+    rotateOptions(questions);
   }
   record.updated_at = now;
   return {
     record,
-    result: { passed, wrong_count: wrong, attempt, corrections: passed ? [] : corrections },
+    result: { passed, wrong_count: wrong, attempt, worker_id: workerId, auto: opts?.auto === true, corrections: passed ? [] : corrections },
   };
 }
 
 // ------------------------------ checklist ----------------------------------
 
-export function toggleTaskCheck(record: TaskRecord, taskItemId: string, done: boolean): TaskRecord {
+export function toggleTaskCheck(record: TaskRecord, taskItemId: string, done: boolean, workerIdRaw?: string): TaskRecord {
   if (!LOCKED_STATUSES.includes(record.status)) {
     throw new PipelineError("not_sent", "발송된 지시에서만 체크할 수 있습니다.");
   }
   const exists = record.structured.tasks.some((t) => t.id === taskItemId);
   if (!exists) throw new PipelineError("not_found", "작업 항목을 찾을 수 없습니다.");
-
-  record.checks[taskItemId] = done;
+  const workerId = normalizeWorkerId(workerIdRaw, "demo-vi");
   const now = nowIso();
+
+  if (done) {
+    // The rule shown in the UI: you cannot tick an item until your own read-back passed.
+    if (!workerPassed(record, workerId)) {
+      throw new PipelineError("readback_required", "되읽기 이해 확인을 통과한 뒤에만 체크할 수 있습니다.");
+    }
+    record.checks[taskItemId] = { worker_id: workerId, at: now };
+    record.audit.push({ at: now, event: "check.ticked", detail: `item=${taskItemId} worker=${workerId}` });
+  } else {
+    const mark = record.checks[taskItemId];
+    if (mark && mark.worker_id && mark.worker_id !== workerId) {
+      throw new PipelineError("not_checker", "다른 근로자가 체크한 항목은 해제할 수 없습니다.");
+    }
+    if (mark) {
+      delete record.checks[taskItemId];
+      record.audit.push({ at: now, event: "check.unticked", detail: `item=${taskItemId} worker=${workerId}` });
+    }
+  }
   record.updated_at = now;
 
-  const passed = hasPassedConfirmation(record);
-  if (allChecked(record) && passed) {
+  const completed = completedByRule(record);
+  if (completed) {
     if (record.status !== "completed") {
       record.status = "completed";
       record.completed_at = now;
       record.audit.push({ at: now, event: "task.completed" });
     }
-  } else {
-    if (record.status === "completed") {
-      record.completed_at = null;
-      record.status = passed ? "understood" : "sent";
-    }
+  } else if (record.status === "completed") {
+    record.completed_at = null;
+    record.status = hasPassedConfirmation(record) ? "understood" : "sent";
+  } else if (hasPassedConfirmation(record) && record.status === "sent") {
+    record.status = "understood";
   }
   return record;
 }
@@ -459,6 +534,7 @@ export async function askQuestion(
   lang: WorkerLang,
   textOrig: string,
   memberName: string,
+  workerIdRaw?: string,
 ): Promise<TaskRecord> {
   const text = textOrig.trim();
   if (!text) throw new PipelineError("empty_question", "질문 내용을 입력해 주세요.");
@@ -469,6 +545,7 @@ export async function askQuestion(
   const now = nowIso();
   const q: Question = {
     id: uid(),
+    worker_id: normalizeWorkerId(workerIdRaw, `demo-${lang}`),
     member_name: memberName,
     lang,
     text_orig: text,

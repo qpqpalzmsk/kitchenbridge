@@ -11,13 +11,15 @@
     "start": "next start -p 3000",
     "lint": "next lint",
     "test": "tsx scripts/smoke-test.ts",
-    "test:e2e": "python3 scripts/e2e_screenshots.py"
+    "test:e2e": "python3 scripts/e2e_screenshots.py",
+    "bootstrap:amplify": "tsx scripts/amplify-bootstrap.ts"
   },
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.1193.0",
     "@aws-sdk/client-polly": "^3.1193.0",
     "@aws-sdk/client-transcribe": "^3.1193.0",
     "next": "^15.5.31",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"
@@ -25,6 +27,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.12",
+    "@types/qrcode": "^1.5.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "^4.3.5",

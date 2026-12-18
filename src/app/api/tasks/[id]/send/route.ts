@@ -1,5 +1,6 @@
 import { handleError, jsonOk } from "@/lib/http";
 import { sendTask } from "@/lib/pipeline";
+import { publicTask } from "@/lib/public";
 import { mutateState } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +15,7 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
       state.tasks[idx] = sendTask(state.tasks[idx]);
       return { state, result: state.tasks[idx] };
     });
-    return jsonOk({ task });
+    return jsonOk({ task: publicTask(task) });
   } catch (err) {
     return handleError(err);
   }

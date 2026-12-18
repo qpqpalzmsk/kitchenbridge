@@ -14,7 +14,45 @@ import {
   type StateResponse,
 } from "@/lib/client";
 import { DEMO_SCENARIOS } from "@/lib/demo-data";
-import type { Ambiguity, SafetyKind, TaskRecord, TaskStatus } from "@/lib/schema";
+import type { Ambiguity, SafetyKind, PublicTaskRecord as TaskRecord, TaskStatus } from "@/lib/schema";
+
+interface WorkerRow {
+  worker_id: string;
+  name: string;
+  lang: string;
+  passed: boolean;
+  attempts: number;
+  lastWrong: number | null;
+  auto: boolean;
+  checked: number;
+}
+
+/** Per-worker progress: understanding is confirmed per worker; checklist ticks record who checked. */
+function workerRows(task: TaskRecord): WorkerRow[] {
+  const map = new Map<string, WorkerRow>();
+  for (const c of task.confirmations) {
+    const id = c.worker_id || `legacy-${c.lang}`;
+    const row = map.get(id) ?? { worker_id: id, name: c.member_name, lang: c.lang, passed: false, attempts: 0, lastWrong: null, auto: false, checked: 0 };
+    row.name = c.member_name;
+    row.lang = c.lang;
+    row.attempts += 1;
+    row.lastWrong = c.wrong_count;
+    row.auto = c.auto;
+    if (c.passed) row.passed = true;
+    map.set(id, row);
+  }
+  for (const q of task.questions) {
+    const id = q.worker_id || `legacy-${q.lang}`;
+    if (!map.has(id)) {
+      map.set(id, { worker_id: id, name: q.member_name, lang: q.lang, passed: false, attempts: 0, lastWrong: null, auto: false, checked: 0 });
+    }
+  }
+  const items = task.structured.tasks;
+  for (const row of map.values()) {
+    row.checked = items.filter((it) => task.checks[it.id]?.worker_id === row.worker_id).length;
+  }
+  return [...map.values()];
+}
 
 const SAFETY_BADGE: Record<SafetyKind, string> = {
   allergy: "알레르기",
@@ -310,6 +348,7 @@ function ManagerInner() {
             ) : (
               <TaskDetail
                 task={task}
+                modes={data?.modes}
                 quickAnswers={quickAnswers}
                 answers={answers}
                 setAnswers={setAnswers}
@@ -331,6 +370,7 @@ function ManagerInner() {
 
 function TaskDetail(props: {
   task: TaskRecord;
+  modes?: StateResponse["modes"];
   quickAnswers: string[];
   answers: Record<string, string>;
   setAnswers: React.Dispatch<React.SetStateAction<Record<string, string>>>;
@@ -347,7 +387,8 @@ function TaskDetail(props: {
   const tone = gateTone(task);
   const unresolved = s.ambiguities.filter((a) => !a.resolved);
   const scenario = DEMO_SCENARIOS.find((x) => x.key === task.scenario_key);
-  const doneCount = s.tasks.filter((t) => task.checks[t.id]).length;
+  const doneCount = s.tasks.filter((t) => Boolean(task.checks[t.id])).length;
+  const workers = workerRows(task);
   const sent = ["sent", "understood", "completed"].includes(task.status);
 
   return (
@@ -689,12 +730,12 @@ function TaskDetail(props: {
 
         {sent && (
           <div className="mt-4 grid sm:grid-cols-2 gap-3">
-            <div className="rounded-xl border border-line bg-[#faf8f2] p-3.5">
+            <div className="rounded-xl border border-line bg-[#faf8f2] p-3.5" data-testid="worker-progress">
               <div className="text-xs font-bold text-muted">발송 시각</div>
               <div className="font-extrabold">{fmtTime(task.sent_at)}</div>
               <div className="text-xs font-bold text-muted mt-3">체크리스트 진행</div>
               <div className="font-extrabold">
-                {doneCount}/{s.tasks.length} 완료
+                {doneCount}/{s.tasks.length} 항목 체크됨
               </div>
               <div className="mt-1.5 h-2 rounded-full bg-[#e7e2d6] overflow-hidden">
                 <div
@@ -702,10 +743,29 @@ function TaskDetail(props: {
                   style={{ width: `${s.tasks.length ? (doneCount / s.tasks.length) * 100 : 0}%` }}
                 />
               </div>
-              <div className="text-xs font-bold text-muted mt-3">이해 확인</div>
-              <div className={`font-extrabold ${task.confirmations.some((c) => c.passed) ? "text-brand" : "text-warn"}`}>
-                {task.confirmations.some((c) => c.passed) ? `이해 확인됨 ✅ (${fmtTime(task.understood_at)})` : "아직 되읽기 전"}
+              <div className="text-xs font-bold text-muted mt-3">근로자별 이해 확인 · 완료 현황</div>
+              <div className="mt-1.5 space-y-1.5">
+                {workers.length === 0 && <div className="text-sm text-muted">아직 되읽기 시도가 없습니다.</div>}
+                {workers.map((w) => (
+                  <div key={w.worker_id} className="rounded-lg border border-line bg-white px-2.5 py-2 text-[0.82rem]" data-testid={`worker-row-${w.worker_id}`}>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <b>{w.name}</b>
+                      <span className="chip bg-[#eef0f4] text-[#3d4a5c] border border-[#cfd6e0] text-[0.68rem]">{w.lang.toUpperCase()}</span>
+                      {w.passed ? (
+                        <span className="font-extrabold text-brand">
+                          이해 확인됨 ✅{w.attempts > 1 ? ` · ${w.attempts}차 시도` : ""}{w.auto ? " · 데모 자동" : ""}
+                        </span>
+                      ) : (
+                        <span className="font-bold text-warn">
+                          되읽기 대기{w.attempts ? ` · 오답 ${w.lastWrong ?? 0}개 감지` : ""}
+                        </span>
+                      )}
+                      <span className="ml-auto font-bold">{w.checked}/{s.tasks.length} 완료</span>
+                    </div>
+                  </div>
+                ))}
               </div>
+              <p className="text-[0.72rem] text-muted mt-2">되읽기를 통과한 근로자만 체크할 수 있습니다 — 한 항목은 한 사람이 체크하며, 체크한 사람이 모두 통과하면 카드가 완료됩니다.</p>
             </div>
             <div className="rounded-xl border border-line bg-white p-3.5">
               <div className="text-xs font-bold text-muted mb-1.5">되읽기 확인 기록</div>
@@ -719,6 +779,7 @@ function TaskDetail(props: {
                       <span>
                         <b>{c.member_name}</b> · {c.lang.toUpperCase()} · {c.attempt}차 시도 ·{" "}
                         {c.passed ? "통과" : `오답 ${c.wrong_count}개 감지 → 더 쉬운 말로 재설명`}
+                        {c.auto && <span className="chip ml-1 bg-warn-soft text-warn border border-[#f0d5a6] text-[0.65rem]">데모 자동</span>}
                         <span className="text-muted text-xs ml-1">{fmtTime(c.created_at)}</span>
                       </span>
                     </li>
@@ -728,6 +789,49 @@ function TaskDetail(props: {
             </div>
           </div>
         )}
+
+        {sent && (
+          <div className="mt-3 rounded-xl border border-line bg-[#faf8f2] p-3.5" data-testid="worker-qr">
+            <div className="text-xs font-bold text-muted mb-2">근로자 화면 즉시 열기 — 휴대폰으로 QR 스캔 (외부 서비스 없이 서버에서 생성)</div>
+            <div className="flex flex-wrap items-center gap-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={`/api/qr?task=${task.id}&lang=vi`}
+                alt="근로자 화면 QR (Tiếng Việt)"
+                width={120}
+                height={120}
+                className="w-[120px] h-[120px] rounded-lg border border-line bg-white"
+              />
+              <div className="flex flex-col gap-2">
+                <a className="btn btn-dark text-sm" href={`/worker?task=${task.id}&lang=vi`}>
+                  🇻🇳 Tiếng Việt 근로자 화면 열기 →
+                </a>
+                <a className="btn btn-ghost text-sm" href={`/worker?task=${task.id}&lang=zh`}>
+                  🇨🇳 中文 근로자 화면 열기 →
+                </a>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* What AWS did for this request */}
+        <div className="mt-3 rounded-xl border border-line bg-white p-3.5 text-[0.8rem]" data-testid="aws-trace">
+          <div className="text-xs font-bold text-muted mb-1.5">이번 지시에서 AWS가 한 일</div>
+          <div className="flex flex-wrap gap-1.5">
+            <span className={`chip border ${s.parser === "bedrock" ? "bg-brand-soft text-brand-dark border-[#a9d6bd]" : "bg-white border-line text-ink"}`}>
+              구조화: {s.parser === "bedrock" ? "Amazon Bedrock + 가드 통과" : s.parser === "bedrock+guard-fallback" ? "Bedrock 차단(fail-closed) → 규칙" : "결정적 규칙 파서"}
+            </span>
+            <span className="chip bg-white border border-line text-ink">
+              번역: {task.translations ? `VI=${task.translations.vi.engine} · ZH=${task.translations.zh.engine}` : "대기"}
+            </span>
+            <span className={`chip border ${s.grounding.violations.length ? "bg-danger-soft text-danger border-[#f3b9b3]" : "bg-white border-line text-ink"}`}>
+              환각 가드: {s.grounding.violations.length ? `${s.grounding.violations.length}건 차단` : "위반 0건"}
+            </span>
+            <span className="chip bg-white border border-line text-ink">
+              데이터: {props.modes?.data === "amplify" ? "Amplify Data API (RLS)" : "로컬 파일 저장소"}
+            </span>
+          </div>
+        </div>
       </section>
 
       {/* Questions from workers */}

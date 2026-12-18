@@ -1,7 +1,8 @@
 import { getScenario } from "@/lib/demo-data";
 import { handleError, jsonError, jsonOk, readJson } from "@/lib/http";
 import { createTaskRecord } from "@/lib/pipeline";
-import { loadState } from "@/lib/store";
+import { publicTask } from "@/lib/public";
+import { peekState } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -18,13 +19,13 @@ export async function POST(req: Request) {
     const text = (body.text ?? scenario?.source ?? "").trim();
     if (!text) return jsonError("bad_request", "text가 필요합니다.", 400);
 
-    const state = await loadState();
+    const state = await peekState();
     const task = await createTaskRecord({
       sourceText: text,
-      unitDict: state.unit_dict,
+      unitDict: state?.unit_dict ?? [],
       parseOptions: scenario?.parseOptions,
     });
-    return jsonOk({ readback: task.readback, gate: task.gate });
+    return jsonOk({ readback: publicTask(task).readback, gate: task.gate });
   } catch (err) {
     return handleError(err);
   }

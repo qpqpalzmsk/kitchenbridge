@@ -1,4 +1,13 @@
-import type { AppState, TaskRecord, UnitDictEntry } from "./schema";
+import { buildSeedState } from "./seed";
+import {
+  STATE_VERSION,
+  type AppState,
+  type CheckMark,
+  type ReadbackQuestion,
+  type TaskRecord,
+  type UnitDictEntry,
+  type WorkerLang,
+} from "./schema";
 
 // ---------------------------------------------------------------------------
 // Amplify Gen 3 Data API adapter (PostgREST-compatible, RLS-protected)
@@ -7,15 +16,20 @@ import type { AppState, TaskRecord, UnitDictEntry } from "./schema";
 //   DATA_BACKEND=amplify
 //   AMPLIFY_BACKEND_URL=...                   (injected by `aws amplifygen3 deploy`)
 //   AMPLIFY_BACKEND_PUBLISHABLE_KEY=...       (injected by `aws amplifygen3 deploy`)
-//   KB_ACCESS_TOKEN=<signed-in manager JWT>   (optional; RLS needs `authenticated`)
+//   KB_ACCESS_TOKEN=<signed-in manager JWT>   (REQUIRED — RLS is `to authenticated`)
+//   KITCHENBRIDGE_STORE_ID=<store uuid>       (optional; first store otherwise)
 //
-// Tables (see migrations/20261218114000_init_kitchenbridge.sql):
-//   stores, members, tasks, task_translations, confirmations, questions,
-//   unit_dicts, audits
-// The TaskRecord is stored as:
-//   tasks.structured          → { instruction, meta }  (structured instruction + record meta)
-//   task_translations(lang)   → translation steps/safety + readback JSON + verified
-//   confirmations / questions → one row per confirmation / question
+// Round-2 hardening (migration 20261218233000):
+//   * tasks.structured keeps ONLY { instruction }; worker progress lives in tasks.meta
+//   * workers cannot UPDATE tasks / INSERT confirmations (manager-token server grades)
+//   * checklist ticks live in task_checks (one row per task item: who + when)
+//   * read-back answer keys live in task_readback_keys (manager-only RLS) — the
+//     questions stored in task_translations.readback carry no `correct` / `explain`
+//   * bootstrap_store() RPC creates store + manager member atomically
+//
+// Read paths are READ-ONLY: a GET never creates a store, a member or seed data.
+// The seed is written only by an explicit POST (/api/demo/reset, /api/bootstrap
+// or `npm run bootstrap:amplify`).
 // ---------------------------------------------------------------------------
 
 export function isAmplifyDataEnabled(): boolean {
@@ -26,6 +40,39 @@ export function isAmplifyDataEnabled(): boolean {
   );
 }
 
+export class AmplifyConfigError extends Error {
+  code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = "AmplifyConfigError";
+    this.code = code;
+  }
+}
+
+function assertToken(): string {
+  const token = process.env.KB_ACCESS_TOKEN?.trim();
+  if (!token) {
+    throw new AmplifyConfigError(
+      "amplify_auth_required",
+      "DATA_BACKEND=amplify requires KB_ACCESS_TOKEN (signed-in manager JWT). Sign in with Amplify Auth and set the token; RLS only grants the `authenticated` role.",
+    );
+  }
+  return token;
+}
+
+/** Read the `sub` claim of the JWT (public part, no verification — the API verifies it). */
+export function jwtSubject(token: string): string | null {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return null;
+    const json = Buffer.from(payload.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
+    const claims = JSON.parse(json) as { sub?: unknown };
+    return typeof claims.sub === "string" ? claims.sub : null;
+  } catch {
+    return null;
+  }
+}
+
 interface RestInit {
   method?: string;
   body?: unknown;
@@ -33,12 +80,15 @@ interface RestInit {
 }
 
 async function rest<T>(path: string, init?: RestInit): Promise<T> {
+  const token = assertToken();
   const base = process.env.AMPLIFY_BACKEND_URL!.replace(/\/$/, "");
   const key = process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY!;
-  const token = process.env.KB_ACCESS_TOKEN;
-  const headers: Record<string, string> = { apikey: key, Accept: "application/json" };
+  const headers: Record<string, string> = {
+    apikey: key,
+    Accept: "application/json",
+    Authorization: `Bearer ${token}`,
+  };
   if (init?.body !== undefined) headers["Content-Type"] = "application/json";
-  if (token) headers.Authorization = `Bearer ${token}`;
   if (init?.prefer) headers.Prefer = init.prefer;
 
   const res = await fetch(`${base}/rest/${path}`, {
@@ -62,18 +112,15 @@ async function rest<T>(path: string, init?: RestInit): Promise<T> {
   return data as T;
 }
 
-/** Health ping that actually queries the database (keeps an Amplify Basic backend from pausing after 7 days). */
-export async function amplifyHealthPing(): Promise<{ ok: boolean; detail: string }> {
-  try {
-    await rest<unknown[]>("stores?select=id&limit=1");
-    return { ok: true, detail: "Data API query ok (stores)" };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    const hint = process.env.KB_ACCESS_TOKEN
-      ? ""
-      : " — RLS allows only store members; set KB_ACCESS_TOKEN (signed-in member JWT) so the ping counts as backend usage";
-    return { ok: false, detail: msg + hint };
-  }
+// ---------------------------------------------------------------------------
+// Row shapes
+// ---------------------------------------------------------------------------
+
+interface StoreRow {
+  id: string;
+  name: string;
+  default_worker_lang: string;
+  created_by?: string;
 }
 
 interface TaskRow {
@@ -81,43 +128,60 @@ interface TaskRow {
   store_id: string;
   source_text: string;
   source_lang: string;
-  structured: {
-    instruction: TaskRecord["structured"];
-    meta: Pick<
-      TaskRecord,
-      | "ack"
-      | "checks"
-      | "verification"
-      | "gate"
-      | "scenario_title"
-      | "audit"
-      | "sent_at"
-      | "understood_at"
-      | "completed_at"
-    >;
-  };
+  structured: { instruction?: TaskRecord["structured"] } & Partial<TaskRecord["structured"]>;
+  meta: TaskMeta | null;
   status: TaskRecord["status"];
   scenario_key: string | null;
   created_at: string;
   updated_at: string;
 }
 
+interface TaskMeta {
+  ack?: TaskRecord["ack"];
+  verification?: TaskRecord["verification"];
+  gate?: TaskRecord["gate"];
+  scenario_title?: string | null;
+  audit?: TaskRecord["audit"];
+  sent_at?: string | null;
+  understood_at?: string | null;
+  completed_at?: string | null;
+  seeded?: boolean;
+}
+
+interface PublicReadback {
+  id: string;
+  fact: ReadbackQuestion["fact"];
+  is_safety: boolean;
+  prompt: string;
+  prompt_ko: string;
+  options: ReadbackQuestion["options"];
+  source_ko: string;
+}
+
 interface TranslationRow {
   task_id: string;
-  lang: "vi" | "zh";
+  lang: WorkerLang;
   title: string;
-  steps: TaskRecord["structured"]["tasks"] | unknown;
+  steps: NonNullable<TaskRecord["translations"]>["vi"]["steps"] | unknown;
   safety: unknown;
-  readback: unknown;
+  readback: PublicReadback[] | unknown;
   verified: boolean;
   engine: string;
+}
+
+interface ReadbackKeyRow {
+  task_id: string;
+  lang: WorkerLang;
+  keys: Record<string, { correct: string; explain: string; explain_ko: string }> | null;
 }
 
 interface ConfirmationRow {
   id: string;
   task_id: string;
+  worker_id?: string | null;
   member_name: string;
-  lang: "vi" | "zh";
+  lang: WorkerLang;
+  auto?: boolean | null;
   answers: unknown;
   passed: boolean;
   wrong_count: number;
@@ -128,8 +192,9 @@ interface ConfirmationRow {
 interface QuestionRow {
   id: string;
   task_id: string;
+  worker_id?: string | null;
   member_name: string;
-  lang: "vi" | "zh";
+  lang: WorkerLang;
   text_orig: string;
   text_ko: string;
   answer_ko: string | null;
@@ -139,52 +204,104 @@ interface QuestionRow {
   answered_at: string | null;
 }
 
+interface CheckRow {
+  task_id: string;
+  task_item_id: string;
+  worker_id: string;
+  checked_at: string;
+}
+
 interface UnitDictRow {
   store_id: string;
   term: string;
   applies_to: string;
   per_unit: number;
   base_unit: string;
-  updated_by: string | null;
   updated_at: string;
 }
 
-interface StoreRow {
-  id: string;
-  name: string;
-  default_worker_lang: string;
+// ---------------------------------------------------------------------------
+// Read-only health ping — SELECTs only, never creates or writes rows.
+// ---------------------------------------------------------------------------
+
+export interface AmplifyPing {
+  ok: boolean;
+  detail: string;
+  bootstrap: { stores: number; members: number; tasks: number; ready: boolean } | null;
 }
 
-/** Load the whole app state from the Amplify backend tables. */
-export async function amplifyLoadState(resetCount = 0): Promise<AppState> {
-  let storeId = process.env.KITCHENBRIDGE_STORE_ID ?? "";
-  let storeRow: StoreRow | null = null;
+export async function amplifyHealthPing(): Promise<AmplifyPing> {
+  try {
+    assertToken();
+  } catch (err) {
+    return { ok: false, detail: err instanceof Error ? err.message : String(err), bootstrap: null };
+  }
+  try {
+    const [stores, members, tasks] = await Promise.all([
+      rest<{ id: string }[]>("stores?select=id&limit=50"),
+      rest<{ id: string }[]>("members?select=id&limit=50"),
+      rest<{ id: string }[]>("tasks?select=id&limit=200"),
+    ]);
+    const ready = stores.length > 0 && members.length > 0;
+    return {
+      ok: true,
+      detail: `Data API query ok — stores=${stores.length} members=${members.length} tasks=${tasks.length}`,
+      bootstrap: { stores: stores.length, members: members.length, tasks: tasks.length, ready },
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { ok: false, detail: msg, bootstrap: null };
+  }
+}
 
-  if (storeId) {
-    const rows = await rest<StoreRow[]>(`stores?select=*&id=eq.${encodeURIComponent(storeId)}&limit=1`);
-    storeRow = rows[0] ?? null;
-  } else {
-    const rows = await rest<StoreRow[]>("stores?select=*&order=created_at.asc&limit=1");
-    storeRow = rows[0] ?? null;
-    if (storeRow) storeId = storeRow.id;
+// ---------------------------------------------------------------------------
+// Read-only state load (GET never writes)
+// ---------------------------------------------------------------------------
+
+function emptyAmplifyState(): AppState {
+  return {
+    version: STATE_VERSION,
+    store: { id: "", name: "KitchenBridge (not bootstrapped)", demo: true },
+    unit_dict: [],
+    tasks: [],
+    initialized_at: new Date().toISOString(),
+    reset_count: 0,
+  };
+}
+
+async function findStoreRow(): Promise<StoreRow | null> {
+  const configured = process.env.KITCHENBRIDGE_STORE_ID?.trim();
+  if (configured) {
+    const rows = await rest<StoreRow[]>(`stores?select=*&id=eq.${encodeURIComponent(configured)}&limit=1`);
+    return rows[0] ?? null;
   }
-  if (!storeRow) {
-    const created = await rest<StoreRow[]>("stores", {
-      method: "POST",
-      body: { name: "KitchenBridge Store", default_worker_lang: "vi" },
-      prefer: "return=representation",
-    });
-    storeRow = created[0];
-    storeId = storeRow.id;
+  const rows = await rest<StoreRow[]>("stores?select=*&order=created_at.asc&limit=1");
+  return rows[0] ?? null;
+}
+
+export async function amplifyLoadState(): Promise<AppState> {
+  assertToken();
+  let storeRow: StoreRow | null;
+  try {
+    storeRow = await findStoreRow();
+  } catch (err) {
+    throw new AmplifyConfigError(
+      "amplify_load_failed",
+      `Could not read the Amplify store (check the token / migration): ${err instanceof Error ? err.message : String(err)}`,
+    );
   }
+  if (!storeRow) return emptyAmplifyState();
+  const storeId = storeRow.id;
 
   const taskRows = await rest<TaskRow[]>(`tasks?select=*&store_id=eq.${storeId}&order=created_at.asc`);
   const taskIds = taskRows.length ? taskRows.map((t) => t.id).join(",") : "00000000-0000-0000-0000-000000000000";
-  const [translationRows, confirmationRows, questionRows, unitRows] = await Promise.all([
+  const [translationRows, keyRows, confirmationRows, questionRows, unitRows, checkRows] = await Promise.all([
     rest<TranslationRow[]>(`task_translations?select=*&task_id=in.(${taskIds})`),
+    rest<ReadbackKeyRow[]>(`task_readback_keys?select=*&task_id=in.(${taskIds})`),
     rest<ConfirmationRow[]>(`confirmations?select=*&task_id=in.(${taskIds})&order=created_at.asc`),
     rest<QuestionRow[]>(`questions?select=*&task_id=in.(${taskIds})&order=created_at.asc`),
     rest<UnitDictRow[]>(`unit_dicts?select=*&store_id=eq.${storeId}`),
+    rest<CheckRow[]>(`task_checks?select=*&task_id=in.(${taskIds})`),
   ]);
 
   const unit_dict: UnitDictEntry[] = unitRows.map((u) => ({
@@ -201,9 +318,13 @@ export async function amplifyLoadState(resetCount = 0): Promise<AppState> {
     const translations = translationRows.filter((t) => t.task_id === row.id);
     const viRow = translations.find((t) => t.lang === "vi");
     const zhRow = translations.find((t) => t.lang === "zh");
-    const instruction = row.structured?.instruction;
-    const meta = row.structured?.meta;
-    const buildTranslation = (t: TranslationRow | undefined): TaskRecord["translations"] extends null ? never : NonNullable<TaskRecord["translations"]>["vi"] | null => {
+    const instruction = row.structured?.instruction ?? (row.structured as TaskRecord["structured"]);
+    const legacyMeta = (row.structured as { meta?: TaskMeta } | undefined)?.meta;
+    const meta: TaskMeta = row.meta && Object.keys(row.meta).length ? row.meta : legacyMeta ?? {};
+
+    const buildTranslation = (
+      t: TranslationRow | undefined,
+    ): NonNullable<TaskRecord["translations"]>["vi"] | null => {
       if (!t) return null;
       return {
         lang: t.lang,
@@ -217,37 +338,53 @@ export async function amplifyLoadState(resetCount = 0): Promise<AppState> {
     };
     const viTr = buildTranslation(viRow);
     const zhTr = buildTranslation(zhRow);
-    const readback =
-      viRow?.readback && zhRow?.readback
-        ? {
-            vi: viRow.readback as NonNullable<TaskRecord["readback"]>["vi"],
-            zh: zhRow.readback as NonNullable<TaskRecord["readback"]>["zh"],
-          }
-        : null;
+
+    const mergeReadback = (t: TranslationRow | undefined): ReadbackQuestion[] | null => {
+      if (!t || !Array.isArray(t.readback)) return null;
+      const keyRow = keyRows.find((k) => k.task_id === row.id && k.lang === t.lang);
+      if (!keyRow?.keys) return null;
+      const merged: ReadbackQuestion[] = [];
+      for (const q of t.readback as PublicReadback[]) {
+        const k = keyRow.keys[q.id];
+        if (!k) return null;
+        merged.push({ ...q, correct: k.correct, explain: k.explain, explain_ko: k.explain_ko });
+      }
+      return merged;
+    };
+    const viRb = mergeReadback(viRow);
+    const zhRb = mergeReadback(zhRow);
+
+    const checks: Record<string, CheckMark> = {};
+    for (const c of checkRows.filter((x) => x.task_id === row.id)) {
+      checks[c.task_item_id] = { worker_id: c.worker_id ?? "", at: c.checked_at };
+    }
 
     return {
       id: row.id,
       scenario_key: row.scenario_key,
-      scenario_title: meta?.scenario_title ?? null,
+      scenario_title: meta.scenario_title ?? null,
+      seeded: Boolean(meta.seeded),
       created_at: row.created_at,
       updated_at: row.updated_at,
       source_text: row.source_text,
       structured: instruction,
       translations: viTr && zhTr ? { vi: viTr, zh: zhTr } : null,
-      verification: meta?.verification ?? null,
-      readback,
-      ack: meta?.ack ?? { safety_reviewed: false },
+      verification: meta.verification ?? null,
+      readback: viRb && zhRb ? { vi: viRb, zh: zhRb } : null,
+      ack: meta.ack ?? { safety_reviewed: false },
       status: row.status,
-      sent_at: meta?.sent_at ?? null,
-      understood_at: meta?.understood_at ?? null,
-      completed_at: meta?.completed_at ?? null,
+      sent_at: meta.sent_at ?? null,
+      understood_at: meta.understood_at ?? null,
+      completed_at: meta.completed_at ?? null,
       confirmations: confirmationRows
         .filter((c) => c.task_id === row.id)
         .map((c) => ({
           id: c.id,
+          worker_id: c.worker_id ?? "",
           member_name: c.member_name,
           lang: c.lang,
-          answers: c.answers as NonNullable<TaskRecord["confirmations"]>[number]["answers"],
+          auto: Boolean(c.auto),
+          answers: c.answers as TaskRecord["confirmations"][number]["answers"],
           passed: c.passed,
           wrong_count: c.wrong_count,
           attempt: c.attempt,
@@ -257,6 +394,7 @@ export async function amplifyLoadState(resetCount = 0): Promise<AppState> {
         .filter((q) => q.task_id === row.id)
         .map((q) => ({
           id: q.id,
+          worker_id: q.worker_id ?? "",
           member_name: q.member_name,
           lang: q.lang,
           text_orig: q.text_orig,
@@ -267,24 +405,87 @@ export async function amplifyLoadState(resetCount = 0): Promise<AppState> {
           created_at: q.created_at,
           answered_at: q.answered_at,
         })),
-      checks: meta?.checks ?? {},
-      gate: meta?.gate ?? { can_send: false, reasons: [] },
-      audit: meta?.audit ?? [],
+      checks,
+      gate: meta.gate ?? { can_send: false, reasons: [] },
+      audit: meta.audit ?? [],
     };
   });
 
   return {
-    version: 1,
-    store: { id: storeId, name: storeRow.name, demo: false },
+    version: STATE_VERSION,
+    store: { id: storeId, name: storeRow.name, demo: true },
     unit_dict,
     tasks,
     initialized_at: new Date().toISOString(),
-    reset_count: resetCount,
+    reset_count: 0,
   };
 }
 
-/** Write the app state through to the Amplify backend tables (idempotent upserts). */
+// ---------------------------------------------------------------------------
+// Bootstrap: store + manager member (one transaction via RPC) → optional seed
+// ---------------------------------------------------------------------------
+
+export async function amplifyEnsureStore(name = "KitchenBridge Demo Kitchen"): Promise<StoreRow> {
+  assertToken();
+  const existing = await findStoreRow();
+  if (existing) return existing;
+
+  // Preferred: atomic public.bootstrap_store(name) RPC (store + manager member in one transaction).
+  try {
+    const rpc = await rest<unknown>("rpc/bootstrap_store", {
+      method: "POST",
+      body: { p_name: name },
+    });
+    const id = typeof rpc === "string" ? rpc : Array.isArray(rpc) ? (rpc[0] as { bootstrap_store?: string })?.bootstrap_store : (rpc as { bootstrap_store?: string })?.bootstrap_store;
+    if (id) {
+      const rows = await rest<StoreRow[]>(`stores?select=*&id=eq.${encodeURIComponent(id)}&limit=1`);
+      if (rows[0]) return rows[0];
+    }
+  } catch {
+    // Fall through to the REST path (works even if the RPC is not deployed yet).
+  }
+
+  // REST fallback: create store → add creator as manager member.
+  const created = await rest<StoreRow[]>("stores", {
+    method: "POST",
+    body: { name, default_worker_lang: "vi" },
+    prefer: "return=representation",
+  });
+  const store = created[0];
+  const members = await rest<{ id: string }[]>(`members?select=id&store_id=eq.${store.id}&limit=1`);
+  if (!members.length) {
+    await rest("members", {
+      method: "POST",
+      body: { store_id: store.id, display_name: "주방장", role: "manager", lang: "ko" },
+      prefer: "return=minimal",
+    });
+  }
+  return store;
+}
+
+/** Explicit seed/reset in Amplify mode: delete the store's tasks/units, then re-seed the Demo Kitchen. */
+export async function amplifySeedDemo(resetCount = 1): Promise<AppState> {
+  const store = await amplifyEnsureStore();
+  const storeId = store.id;
+  await rest(`tasks?store_id=eq.${storeId}`, { method: "DELETE", prefer: "return=minimal" });
+  await rest(`unit_dicts?store_id=eq.${storeId}`, { method: "DELETE", prefer: "return=minimal" });
+  const seeded = await buildSeedState(resetCount);
+  seeded.store = { id: storeId, name: store.name, demo: true };
+  await amplifySaveState(seeded);
+  return seeded;
+}
+
+// ---------------------------------------------------------------------------
+// Write path
+// ---------------------------------------------------------------------------
+
 export async function amplifySaveState(state: AppState): Promise<void> {
+  assertToken();
+  if (!state.store.id) {
+    const store = await amplifyEnsureStore();
+    state.store.id = store.id;
+    if (!state.store.name || state.store.name.startsWith("KitchenBridge (not")) state.store.name = store.name;
+  }
   const storeId = state.store.id;
   const merge = (onConflict: string) =>
     `resolution=merge-duplicates,return=minimal&on_conflict=${encodeURIComponent(onConflict)}`;
@@ -315,20 +516,18 @@ export async function amplifySaveState(state: AppState): Promise<void> {
         source_lang: "ko",
         status: t.status,
         scenario_key: t.scenario_key,
-        structured: {
-          instruction: t.structured,
-          meta: {
-            ack: t.ack,
-            checks: t.checks,
-            verification: t.verification,
-            gate: t.gate,
-            scenario_title: t.scenario_title,
-            audit: t.audit,
-            sent_at: t.sent_at,
-            understood_at: t.understood_at,
-            completed_at: t.completed_at,
-          },
-        },
+        structured: { instruction: t.structured },
+        meta: {
+          ack: t.ack,
+          verification: t.verification,
+          gate: t.gate,
+          scenario_title: t.scenario_title,
+          audit: t.audit,
+          sent_at: t.sent_at,
+          understood_at: t.understood_at,
+          completed_at: t.completed_at,
+          seeded: t.seeded,
+        } satisfies TaskMeta,
         created_at: t.created_at,
         updated_at: t.updated_at,
       },
@@ -337,6 +536,12 @@ export async function amplifySaveState(state: AppState): Promise<void> {
     if (t.translations && t.readback) {
       for (const lang of ["vi", "zh"] as const) {
         const tr = t.translations[lang];
+        const keys: Record<string, { correct: string; explain: string; explain_ko: string }> = {};
+        const publicQs = t.readback[lang].map((q) => {
+          keys[q.id] = { correct: q.correct, explain: q.explain, explain_ko: q.explain_ko };
+          const { correct: _c, explain: _e, explain_ko: _ek, ...rest } = q;
+          return rest;
+        });
         await rest("task_translations", {
           method: "POST",
           prefer: merge("task_id,lang"),
@@ -346,30 +551,56 @@ export async function amplifySaveState(state: AppState): Promise<void> {
             title: tr.headline,
             steps: tr.steps,
             safety: tr.safety,
-            readback: t.readback[lang],
+            // Answer keys never go into the member-readable translations row.
+            readback: publicQs,
             verified: t.verification?.[lang]?.ok ?? false,
             engine: tr.engine,
           },
         });
+        await rest("task_readback_keys", {
+          method: "POST",
+          prefer: merge("task_id,lang"),
+          body: { task_id: t.id, lang, keys },
+        });
       }
     }
 
+    // Confirmations first: the task_checks trigger requires a passed confirmation row
+    // for the same (task_id, worker_id) to exist before a checklist item can be ticked.
     for (const c of t.confirmations) {
       await rest("confirmations", {
         method: "POST",
-        // confirmations is append-only (SELECT + INSERT grants only): ignore duplicates instead of upserting.
+        // confirmations is append-only (SELECT + INSERT, manager-only insert).
         prefer: "resolution=ignore-duplicates,return=minimal",
         body: {
           id: c.id,
           task_id: t.id,
+          worker_id: c.worker_id ?? "",
           member_name: c.member_name,
           lang: c.lang,
+          auto: Boolean(c.auto),
           answers: c.answers,
           passed: c.passed,
           wrong_count: c.wrong_count,
           attempt: c.attempt,
           created_at: c.created_at,
         },
+      });
+    }
+
+    // One tick per checklist item (who + when): replace the task's tick rows.
+    await rest(`task_checks?task_id=eq.${t.id}`, { method: "DELETE", prefer: "return=minimal" });
+    const checkRows = Object.entries(t.checks).map(([task_item_id, mark]) => ({
+      task_id: t.id,
+      task_item_id,
+      worker_id: mark.worker_id ?? "",
+      checked_at: mark.at,
+    }));
+    if (checkRows.length) {
+      await rest("task_checks", {
+        method: "POST",
+        prefer: merge("task_id,task_item_id"),
+        body: checkRows,
       });
     }
 
@@ -380,6 +611,7 @@ export async function amplifySaveState(state: AppState): Promise<void> {
         body: {
           id: q.id,
           task_id: t.id,
+          worker_id: q.worker_id ?? "",
           member_name: q.member_name,
           lang: q.lang,
           text_orig: q.text_orig,

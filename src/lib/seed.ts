@@ -7,11 +7,11 @@ import {
   sendTask,
   toggleTaskCheck,
 } from "./pipeline";
-import type { AppState } from "./schema";
+import { STATE_VERSION, type AppState } from "./schema";
 
 export function emptyState(resetCount = 0): AppState {
   return {
-    version: 1,
+    version: STATE_VERSION,
     store: { id: DEMO_STORE_ID, name: DEMO_STORE_NAME, demo: true },
     unit_dict: [],
     tasks: [],
@@ -37,6 +37,7 @@ export async function buildSeedState(resetCount = 0): Promise<AppState> {
       unitDict: state.unit_dict,
       scenarioKey: sc.key,
       scenarioTitle: sc.title,
+      seeded: true,
       parseOptions: sc.parseOptions,
     });
     state.tasks.push(rec);
@@ -48,19 +49,21 @@ export async function buildSeedState(resetCount = 0): Promise<AppState> {
     unitDict: state.unit_dict,
     scenarioKey: COMPLETED_SAMPLE.key,
     scenarioTitle: COMPLETED_SAMPLE.title,
+    seeded: true,
     parseOptions: COMPLETED_SAMPLE.parseOptions,
   });
   if (rec.structured.safety.length) rec = ackSafety(rec);
   if (rec.gate.can_send) {
     rec = sendTask(rec);
     const lang = "vi" as const;
+    const workerId = "vi-seed-worker";
     const qs = rec.readback?.[lang] ?? [];
     const answers = qs.map((q) => ({ question_id: q.id, option_id: q.correct }));
     if (answers.length) {
-      const graded = gradeReadback(rec, lang, answers, "Lê Thị B (가상)");
+      const graded = gradeReadback(rec, lang, answers, "Lê Thị B (가상)", { workerId });
       rec = graded.record;
     }
-    for (const t of rec.structured.tasks) rec = toggleTaskCheck(rec, t.id, true);
+    for (const t of rec.structured.tasks) rec = toggleTaskCheck(rec, t.id, true, workerId);
   }
   state.tasks.push(rec);
 

@@ -5,20 +5,25 @@
  */
 import assert from "node:assert/strict";
 import { COMPLETED_SAMPLE, DEMO_SCENARIOS, HALLUCINATION_DEMO, getScenario } from "../src/lib/demo-data";
-import { checkGrounding } from "../src/lib/guard";
+import { checkGrounding, groundingFields } from "../src/lib/guard";
 import { parseInstruction } from "../src/lib/parser";
 import {
   PipelineError,
   ackSafety,
   answerQuestion,
   askQuestion,
+  canAutoGrade,
   clarifyTask,
+  completedByRule,
   createTaskRecord,
   gradeReadback,
   sendTask,
   toggleTaskCheck,
+  workerPassed,
 } from "../src/lib/pipeline";
+import { publicState, publicTask } from "../src/lib/public";
 import { buildSeedState } from "../src/lib/seed";
+import { normalizeState, peekState } from "../src/lib/store";
 import type { TaskRecord } from "../src/lib/schema";
 
 const results: { name: string; ok: boolean; detail?: string }[] = [];
@@ -263,10 +268,13 @@ async function main() {
     const done = byKey[COMPLETED_SAMPLE.key];
     assert.equal(done.status, "completed");
     assert.ok(done.confirmations.some((c) => c.passed));
-    assert.equal(done.structured.tasks.every((t) => done.checks[t.id] === true), true);
+    assert.equal(done.structured.tasks.every((t) => Boolean(done.checks[t.id])), true);
+    assert.equal(done.structured.tasks.every((t) => done.checks[t.id].worker_id === "vi-seed-worker"), true);
     assert.equal(done.gate.can_send, true);
     assert.equal(done.structured.safety.length, 0);
     assert.equal(done.translations !== null, true);
+    assert.equal(done.seeded, true);
+    assert.equal(byKey["onion-kimchi"].seeded, true);
   });
 
   await test("Verification failure blocks sending (fail-closed) when a translation drops a number", async () => {
@@ -369,6 +377,259 @@ async function main() {
     assert.equal(safetyQs.length, 2);
     assert.notEqual(safetyQs[0].prompt, safetyQs[1].prompt);
     assert.equal(safetyQs.every((q) => q.options.length === 3), true);
+  });
+
+  await test("Round-2 hardening: answer key never leaves the server (publicTask) + options rotate after a wrong answer", async () => {
+    let rec = await createTaskRecord({ sourceText: s2.source, unitDict: [], parseOptions: s2.parseOptions });
+    rec = (await clarifyAll(rec, s2.presets)).record;
+    rec = ackSafety(rec);
+    rec = sendTask(rec);
+    // full record HAS the key
+    assert.ok(rec.readback!.vi.every((q) => typeof q.correct === "string" && q.explain.length > 0));
+    // public view strips correct / explain / explain_ko everywhere (JSON-level check)
+    const pub = publicTask(rec);
+    const json = JSON.stringify(pub);
+    assert.equal(/"correct"\s*:/.test(json), false, "no correct key in public task JSON");
+    assert.equal(/"explain(_ko)?"\s*:/.test(json), false, "no explain keys in public task JSON");
+    assert.ok(pub.readback!.vi[0].options.length === 3);
+    const statePub = publicState({ ...(await buildSeedState(1)) });
+    const stateReadbackJson = JSON.stringify(statePub.tasks.map((t) => t.readback));
+    assert.equal(/"correct"\s*:/.test(stateReadbackJson), false, "no correct key in public state readback JSON");
+    assert.equal(/"explain(_ko)?"\s*:/.test(stateReadbackJson), false, "no explain keys in public state readback JSON");
+
+    // wrong attempt → corrections only THEN carry the explanation + correct label; options rotate
+    const before = rec.readback!.vi.map((q) => ({ id: q.id, correct: q.correct, correctLabel: q.options.find((o) => o.id === q.correct)!.label, labels: q.options.map((o) => o.label) }));
+    const wrong = before[0].correct === "o0" ? "o1" : "o0";
+    const g1 = gradeReadback(rec, "vi", before.map((q, i) => ({ question_id: q.id, option_id: i === 0 ? wrong : q.correct })), "Nguyễn Văn A (가상)", { workerId: "vi-A" });
+    assert.equal(g1.result.passed, false);
+    assert.equal(g1.result.corrections.length, 1);
+    assert.equal(g1.result.corrections[0].correct_label, before[0].correctLabel);
+    assert.equal("correct_option_id" in g1.result.corrections[0], false, "corrections must not expose an option id key");
+    assert.equal("correct" in g1.result.corrections[0], false);
+    const after = g1.record.readback!.vi;
+    assert.notEqual(after[0].correct, before[0].correct, "option ids rotate after a wrong answer");
+    assert.deepEqual(after[0].options.map((o) => o.label).sort(), [...before[0].labels].sort(), "same option labels after rotation");
+    assert.equal(after[0].options.find((o) => o.id === after[0].correct)!.label, before[0].correctLabel, "key follows the rotated option");
+
+    // retry using the rotated key passes and returns NO corrections
+    const g2 = gradeReadback(g1.record, "vi", after.map((q) => ({ question_id: q.id, option_id: q.correct })), "Nguyễn Văn A (가상)", { workerId: "vi-A" });
+    assert.equal(g2.result.passed, true);
+    assert.equal(g2.result.corrections.length, 0);
+    assert.equal(g2.result.worker_id, "vi-A");
+  });
+
+  await test("Round-2 hardening: per-worker read-back, one tick per item (who+when), no check before your own pass", async () => {
+    let rec = await createTaskRecord({ sourceText: s2.source, unitDict: [], parseOptions: s2.parseOptions });
+    rec = (await clarifyAll(rec, s2.presets)).record;
+    rec = ackSafety(rec);
+    rec = sendTask(rec);
+    const items = rec.structured.tasks.map((t) => t.id);
+    const qs = rec.readback!.vi;
+
+    // Worker B has NOT passed → cannot tick
+    assert.throws(() => toggleTaskCheck(rec, items[0], true, "vi-B"), (e: unknown) => e instanceof PipelineError && e.code === "readback_required");
+
+    // Worker A passes → A can tick item 0; task becomes understood, not completed
+    const a = gradeReadback(rec, "vi", qs.map((q) => ({ question_id: q.id, option_id: q.correct })), "Nguyễn Văn A (가상)", { workerId: "vi-A" });
+    rec = a.record;
+    assert.equal(rec.status, "understood");
+    assert.equal(workerPassed(rec, "vi-A"), true);
+    assert.equal(workerPassed(rec, "vi-B"), false);
+    rec = toggleTaskCheck(rec, items[0], true, "vi-A");
+    assert.equal(rec.checks[items[0]].worker_id, "vi-A");
+    assert.ok(rec.checks[items[0]].at);
+    assert.equal(rec.status, "understood", "not completed while item 1 is unchecked");
+    // another worker cannot untick A's item
+    assert.throws(() => toggleTaskCheck(rec, items[0], false, "vi-X"), (e: unknown) => e instanceof PipelineError && e.code === "not_checker");
+
+    // Worker B passes (independent attempt number) and ticks item 1 → completed
+    const zq = rec.readback!.zh;
+    const b = gradeReadback(rec, "zh", zq.map((q) => ({ question_id: q.id, option_id: q.correct })), "王伟 (가상)", { workerId: "zh-B" });
+    rec = b.record;
+    assert.equal(b.result.attempt, 1, "attempt is counted per worker+lang");
+    assert.equal(workerPassed(rec, "zh-B"), true);
+    rec = toggleTaskCheck(rec, items[1], true, "zh-B");
+    assert.equal(rec.checks[items[1]].worker_id, "zh-B");
+    assert.equal(completedByRule(rec), true);
+    assert.equal(rec.status, "completed");
+    assert.equal(rec.confirmations.filter((c) => c.passed).length, 2, "both workers keep their own confirmation");
+
+    // B cannot untick A's item; A can untick their own → back to understood
+    assert.throws(() => toggleTaskCheck(rec, items[0], false, "zh-B"), (e: unknown) => e instanceof PipelineError && e.code === "not_checker");
+    rec = toggleTaskCheck(rec, items[0], false, "vi-A");
+    assert.equal(rec.checks[items[0]], undefined);
+    assert.equal(rec.status, "understood");
+  });
+
+  await test("Round-2 hardening: demo auto-grading is limited to seeded demo tasks and can be disabled by env", async () => {
+    const seeded = await createTaskRecord({ sourceText: s2.source, unitDict: [], parseOptions: s2.parseOptions, scenarioKey: "onion-kimchi", seeded: true });
+    const typed = await createTaskRecord({ sourceText: s2.source, unitDict: [], parseOptions: s2.parseOptions, scenarioKey: "onion-kimchi" });
+    assert.equal(canAutoGrade(seeded, true), true);
+    assert.equal(canAutoGrade(typed, true), false, "manager-typed task (even with a scenario_key) is never auto-answered");
+    assert.equal(canAutoGrade(seeded, false), false, "non-demo store cannot auto-answer");
+    const prev = process.env.KITCHENBRIDGE_DEMO_AUTO;
+    process.env.KITCHENBRIDGE_DEMO_AUTO = "0";
+    assert.equal(canAutoGrade(seeded, true), false, "KITCHENBRIDGE_DEMO_AUTO=0 disables auto-grading");
+    if (prev === undefined) delete process.env.KITCHENBRIDGE_DEMO_AUTO;
+    else process.env.KITCHENBRIDGE_DEMO_AUTO = prev;
+  });
+
+  await test("Round-2 hardening: v1 state migration (boolean checks → {worker_id, at}) and read-only peekState", async () => {
+    const fs = await import("node:fs/promises");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "kb-test-"));
+    const tmpFile = path.join(tmpDir, "state.json");
+    const prevFile = process.env.KITCHENBRIDGE_DATA_FILE;
+    process.env.KITCHENBRIDGE_DATA_FILE = tmpFile;
+    try {
+      assert.equal(await peekState(), null, "missing file → null");
+      await assert.rejects(fs.access(tmpFile), "peekState must NOT create the state file");
+
+      const v1 = {
+        version: 1,
+        store: { id: "demo", name: "Demo", demo: true },
+        unit_dict: [],
+        initialized_at: new Date().toISOString(),
+        reset_count: 0,
+        tasks: [
+          {
+            id: "t1", scenario_key: null, scenario_title: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+            source_text: "x", structured: { source_text: "x", tasks: [], safety: [], ambiguities: [], safety_conflicts: [], grounding: { numbers_in_source: [], violations: [] }, parser: "deterministic", parser_note: null },
+            translations: null, verification: null, readback: null, ack: { safety_reviewed: false }, status: "understood", sent_at: null, understood_at: null, completed_at: null,
+            confirmations: [{ id: "c1", member_name: "A", lang: "vi", answers: [], passed: true, wrong_count: 0, attempt: 1, created_at: new Date().toISOString() }],
+            questions: [], checks: { i1: true, i2: false }, gate: { can_send: true, reasons: [] }, audit: [],
+          },
+        ],
+      };
+      const migrated = normalizeState(v1);
+      assert.equal(migrated.version, 2);
+      assert.equal(migrated.tasks[0].seeded, false);
+      assert.equal(migrated.tasks[0].confirmations[0].worker_id, "legacy-vi");
+      assert.equal(migrated.tasks[0].checks.i1.worker_id, "legacy-vi");
+      assert.equal(typeof migrated.tasks[0].checks.i1.at, "string");
+      assert.equal("i2" in migrated.tasks[0].checks, false, "false ticks are dropped");
+      await fs.writeFile(tmpFile, JSON.stringify(v1));
+      const peeked = await peekState();
+      assert.ok(peeked && peeked.version === 2 && peeked.tasks.length === 1);
+    } finally {
+      if (prevFile === undefined) delete process.env.KITCHENBRIDGE_DATA_FILE;
+      else process.env.KITCHENBRIDGE_DATA_FILE = prevFile;
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test("Round-2 hardening: grounding diff flags invented fields (돼지고기/20:00/냉장고 2층) and keeps source fields grounded", async () => {
+    const g = checkGrounding(HALLUCINATION_DEMO.source, {
+      tasks: [
+        { title_ko: "김치찌개 한 솥 끓이기", item: "김치찌개", quantity: { raw: "한 솥", value: 1, unit: "솥" }, deadline: { raw: "6시 전", time: null } },
+        { title_ko: "돼지고기 2kg 추가", item: "돼지고기", quantity: { raw: "2kg", value: 2, unit: "kg" } },
+        { title_ko: "김치찌개 20분 더 끓이기", item: "김치찌개", deadline: { raw: "20분", time: "20:00" }, location: "냉장고 2층" },
+      ],
+    });
+    const diff = groundingFields(HALLUCINATION_DEMO.source, {
+      tasks: [
+        { title_ko: "김치찌개 한 솥 끓이기", item: "김치찌개", quantity: { raw: "한 솥", value: 1, unit: "솥" }, deadline: { raw: "6시 전", time: null } },
+        { title_ko: "돼지고기 2kg 추가", item: "돼지고기", quantity: { raw: "2kg", value: 2, unit: "kg" } },
+        { title_ko: "김치찌개 20분 더 끓이기", item: "김치찌개", deadline: { raw: "20분", time: "20:00" }, location: "냉장고 2층" },
+      ],
+    }, g.violations);
+    const bad = diff.filter((f) => !f.grounded).map((f) => f.value);
+    const good = diff.filter((f) => f.grounded).map((f) => f.value);
+    assert.ok(bad.includes("돼지고기"), JSON.stringify(diff));
+    assert.ok(bad.includes("20분") || bad.includes("20:00"), JSON.stringify(diff));
+    assert.ok(bad.includes("냉장고 2층"), JSON.stringify(diff));
+    assert.ok(good.includes("김치찌개"), JSON.stringify(diff));
+    assert.ok(good.includes("한 솥"), JSON.stringify(diff));
+    assert.ok(good.includes("6시 전"), JSON.stringify(diff));
+    const blockedFields = diff.filter((f) => !f.grounded).length;
+    assert.ok(blockedFields >= 3);
+  });
+
+  await test("Round-2 hardening: Amplify adapter — read is passive, save keeps answer keys out of task_translations, writes tasks.meta + task_checks", async () => {
+    const prev = { ...process.env };
+    process.env.DATA_BACKEND = "amplify";
+    process.env.AMPLIFY_BACKEND_URL = "https://example.backend.amplify.app";
+    process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY = "hpk_test";
+    process.env.KB_ACCESS_TOKEN = "test-token";
+    const calls: { method: string; path: string; body: unknown; prefer?: string }[] = [];
+    const origFetch = global.fetch;
+    const jsonRes = (data: unknown) => new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
+    global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const path = url.split("/rest/")[1] ?? url;
+      const method = init?.method ?? "GET";
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ method, path, body, prefer: headers.Prefer ?? headers.prefer });
+      if (path.startsWith("stores?")) return jsonRes([{ id: "store-1", name: "Demo", default_worker_lang: "vi" }]);
+      if (path.startsWith("tasks?")) return jsonRes([]);
+      if (path.startsWith("task_translations?")) return jsonRes([]);
+      if (path.startsWith("task_readback_keys?")) return jsonRes([]);
+      if (path.startsWith("confirmations?")) return jsonRes([]);
+      if (path.startsWith("questions?")) return jsonRes([]);
+      if (path.startsWith("unit_dicts?")) return jsonRes([]);
+      if (path.startsWith("task_checks?")) return jsonRes([]);
+      return jsonRes([]);
+    }) as typeof fetch;
+    try {
+      const { amplifyLoadState, amplifySaveState, amplifyHealthPing } = await import("../src/lib/amplify-data");
+      // 1) read is passive: only SELECTs, no POST/PATCH/DELETE
+      const st = await amplifyLoadState();
+      assert.equal(st.store.id, "store-1");
+      assert.equal(calls.every((c) => c.method === "GET"), true, JSON.stringify(calls.map((c) => c.method + " " + c.path)));
+      const ping = await amplifyHealthPing();
+      assert.equal(ping.ok, true);
+      assert.equal(calls.filter((c) => c.method !== "GET").length, 0, "health ping never writes");
+
+      // 2) save: tasks.structured has ONLY instruction, meta carries seeded/gate, readback keys go to task_readback_keys
+      calls.length = 0;
+      let rec = await createTaskRecord({ sourceText: s2.source, unitDict: [], parseOptions: s2.parseOptions, scenarioKey: "onion-kimchi", seeded: true });
+      rec = (await clarifyAll(rec, s2.presets)).record;
+      rec = ackSafety(rec);
+      rec = sendTask(rec);
+      const qs = rec.readback!.vi;
+      const graded = gradeReadback(rec, "vi", qs.map((q) => ({ question_id: q.id, option_id: q.correct })), "Nguyễn Văn A (가상)", { workerId: "vi-A" });
+      rec = graded.record;
+      rec = toggleTaskCheck(rec, rec.structured.tasks[0].id, true, "vi-A");
+      const state = { version: 2, store: { id: "store-1", name: "Demo", demo: true }, unit_dict: [], tasks: [rec], initialized_at: new Date().toISOString(), reset_count: 0 };
+      await amplifySaveState(state as Parameters<typeof amplifySaveState>[0]);
+
+      const taskPost = calls.find((c) => c.method === "POST" && c.path === "tasks");
+      assert.ok(taskPost, "tasks POST");
+      const tb = taskPost!.body as { structured: Record<string, unknown>; meta: Record<string, unknown> };
+      assert.deepEqual(Object.keys(tb.structured), ["instruction"], "structured holds only the instruction");
+      assert.equal(tb.meta.seeded, true);
+      assert.ok(tb.meta.gate && tb.meta.verification);
+
+      const trPosts = calls.filter((c) => c.method === "POST" && c.path === "task_translations");
+      assert.equal(trPosts.length, 2);
+      for (const c of trPosts) {
+        const b = c.body as { readback: Record<string, unknown>[] };
+        assert.ok(Array.isArray(b.readback) && b.readback.length > 0);
+        assert.equal(JSON.stringify(b.readback).includes("\"correct\""), false, "readback in task_translations has no answer key");
+        assert.equal(JSON.stringify(b.readback).includes("\"explain\""), false);
+      }
+      const keyPosts = calls.filter((c) => c.method === "POST" && c.path === "task_readback_keys");
+      assert.equal(keyPosts.length, 2);
+      const viKey = keyPosts.find((c) => (c.body as { lang: string }).lang === "vi")!.body as { keys: Record<string, { correct: string }> };
+      assert.ok(viKey.keys[qs[0].id].correct === qs[0].correct);
+
+      const checkPost = calls.find((c) => c.method === "POST" && c.path === "task_checks");
+      assert.ok(checkPost, "task_checks POST");
+      const ck = (checkPost!.body as { worker_id: string; task_item_id: string }[])[0];
+      assert.equal(ck.worker_id, "vi-A");
+      const confPost = calls.find((c) => c.method === "POST" && c.path === "confirmations");
+      assert.ok(confPost, "confirmations POST");
+      const confOrder = calls.findIndex((c) => c.path === "confirmations");
+      const checkOrder = calls.findIndex((c) => c.path === "task_checks" && c.method === "POST");
+      assert.ok(confOrder < checkOrder, "confirmations are written before task_checks (DB trigger requires the passed confirmation)");
+      assert.equal((confPost!.body as { worker_id: string }).worker_id, "vi-A");
+    } finally {
+      global.fetch = origFetch;
+      for (const k of Object.keys(process.env)) if (!(k in prev)) delete process.env[k];
+      Object.assign(process.env, prev);
+    }
   });
 
   const failed = results.filter((r) => !r.ok);

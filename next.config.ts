@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
     "@aws-sdk/client-bedrock-runtime",
     "@aws-sdk/client-polly",
     "@aws-sdk/client-transcribe",
+    "qrcode",
   ],
   experimental: {
     cpus: 1,

@@ -1,6 +1,7 @@
 import { getScenario } from "@/lib/demo-data";
 import { handleError, jsonError, jsonOk, readJson } from "@/lib/http";
 import { createTaskRecord } from "@/lib/pipeline";
+import { publicTask } from "@/lib/public";
 import { mutateState } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +32,7 @@ export async function POST(req: Request) {
       return { state, result: rec };
     });
 
-    return jsonOk({ task: record });
+    return jsonOk({ task: publicTask(record) });
   } catch (err) {
     return handleError(err);
   }

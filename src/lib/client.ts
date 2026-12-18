@@ -1,4 +1,4 @@
-import type { AppState, GateReason, TaskRecord, TaskStatus, WorkerLang } from "./schema";
+import type { GateReason, PublicAppState, PublicTaskRecord, TaskStatus, WorkerLang } from "./schema";
 
 export interface ApiBase {
   ok: boolean;
@@ -70,7 +70,7 @@ export function fmtDateTime(iso: string | null | undefined): string {
 }
 
 export interface StateResponse {
-  state: AppState;
+  state: PublicAppState;
   summary: {
     id: string;
     scenario_key: string | null;
@@ -80,8 +80,30 @@ export interface StateResponse {
     updated_at: string;
     can_send: boolean;
     understood: boolean;
+    workers_confirmed?: number;
+    checked?: number;
+    total?: number;
   }[];
-  modes: { ai: "bedrock" | "deterministic"; data: "amplify" | "file" };
+  modes: {
+    ai: "bedrock" | "deterministic";
+    data: "amplify" | "file";
+    initialized?: boolean;
+    bootstrap_needed?: boolean;
+    demo_auto?: boolean;
+  };
 }
 
-export type { TaskRecord, AppState, WorkerLang };
+export type TaskView = PublicTaskRecord;
+export type { PublicTaskRecord, PublicAppState, WorkerLang };
+/** Device-local worker id per language (demo): identifies who confirmed/checked on this browser. */
+export function getWorkerId(lang: WorkerLang): string {
+  if (typeof window === "undefined") return `demo-${lang}`;
+  const key = `kb_worker_id_${lang}`;
+  let id = window.localStorage.getItem(key);
+  if (!id) {
+    const rand = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10);
+    id = `${lang}-${rand}`;
+    window.localStorage.setItem(key, id);
+  }
+  return id;
+}

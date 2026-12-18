@@ -18,13 +18,23 @@ import {
   HALLUCINATION_DEMO_SOURCE,
   getScenario,
 } from "@/lib/demo-data";
-import type { ReadbackQuestion, TaskRecord } from "@/lib/schema";
+import type { PublicReadbackQuestion as ReadbackQuestion, PublicTaskRecord as TaskRecord } from "@/lib/schema";
 
 interface ReadbackResult {
   passed: boolean;
   wrong_count: number;
   attempt: number;
+  worker_id?: string;
+  auto?: boolean;
   corrections: { question_id: string; prompt: string; explain: string; explain_ko: string; correct_label: string }[];
+}
+
+interface GroundingField {
+  task_index: number;
+  kind: string;
+  label: string;
+  value: string;
+  grounded: boolean;
 }
 
 type DemoStep = "idle" | "clarify" | "quiz" | "wrong" | "passed" | "question" | "answered" | "done";
@@ -68,6 +78,8 @@ export default function DemoPage() {
     verdict: string;
     violations: { field: string; value: string; message: string }[];
     candidate: unknown;
+    diff?: GroundingField[];
+    summary?: { fields: number; blocked_fields: number; tasks: number };
   } | null>(null);
   const [guardBusy, setGuardBusy] = useState(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -179,15 +191,12 @@ export default function DemoPage() {
     if (!task || !questions.length) return;
     setBusy("wrong");
     setError(null);
-    const first = questions[0];
-    const wrongOpt = first.options.find((o) => o.id !== first.correct)!.id;
-    const answers = questions.map((q, i) => ({
-      question_id: q.id,
-      option_id: i === 0 ? wrongOpt : q.correct,
-    }));
+    // Server picks one wrong option for Q1 and the correct ones for the rest, then grades.
+    // The browser never knows the answer key — options come back shuffled for the retry.
     const res = await apiSend<{ task: TaskRecord; result: ReadbackResult }>(`/api/tasks/${task.id}/readback`, "POST", {
       lang,
-      answers,
+      mode: "wrong_first",
+      worker_id: lang === "vi" ? "demo-vi" : "demo-zh",
       member_name: lang === "vi" ? "Nguyễn Văn A (가상)" : "王伟 (가상)",
     });
     setBusy(null);
@@ -202,7 +211,7 @@ export default function DemoPage() {
           setDetectedMs(ms);
           setElapsedMs(ms);
         }
-        setSelections({ [first.id]: wrongOpt });
+        setSelections({});
         setStep("wrong");
       }
     } else setError(res.error ?? "readback failed");
@@ -212,10 +221,10 @@ export default function DemoPage() {
     if (!task) return;
     setBusy("correct");
     setError(null);
-    const answers = questions.map((q) => ({ question_id: q.id, option_id: q.correct }));
     const res = await apiSend<{ task: TaskRecord; result: ReadbackResult }>(`/api/tasks/${task.id}/readback`, "POST", {
       lang,
-      answers,
+      mode: "correct",
+      worker_id: lang === "vi" ? "demo-vi" : "demo-zh",
       member_name: lang === "vi" ? "Nguyễn Văn A (가상)" : "王伟 (가상)",
     });
     setBusy(null);
@@ -235,6 +244,7 @@ export default function DemoPage() {
       lang,
       text_orig: lang === "vi" ? "Hành tây cắt dày bao nhiêu?" : "洋葱要切多厚？",
       member_name: lang === "vi" ? "Nguyễn Văn A (가상)" : "王伟 (가상)",
+      worker_id: lang === "vi" ? "demo-vi" : "demo-zh",
     });
     setBusy(null);
     if (res.ok && res.task) {
@@ -267,6 +277,8 @@ export default function DemoPage() {
       verdict: string;
       violations: { field: string; value: string; message: string }[];
       candidate: unknown;
+      diff?: GroundingField[];
+      summary?: { fields: number; blocked_fields: number; tasks: number };
     }>("/api/ai/guard", "POST", {
       source_text: HALLUCINATION_DEMO_SOURCE,
       candidate: clean ? CLEAN_CANDIDATE : HALLUCINATION_DEMO_CANDIDATE,
@@ -278,6 +290,8 @@ export default function DemoPage() {
         verdict: res.verdict ?? "",
         violations: res.violations ?? [],
         candidate: res.candidate,
+        diff: res.diff ?? [],
+        summary: res.summary,
       });
     } else {
       setError(res.error ?? "guard failed");
@@ -505,7 +519,7 @@ export default function DemoPage() {
 
                     <ol className="space-y-2">
                       {task.translations[lang].steps.map((st, i) => {
-                        const done = task.checks[st.task_id] === true;
+                        const done = Boolean(task.checks[st.task_id]);
                         return (
                           <li
                             key={st.task_id}
@@ -550,7 +564,7 @@ export default function DemoPage() {
                                   const wrongState = correction
                                     ? selected
                                       ? "wrong"
-                                      : o.id === q.correct
+                                      : o.label === correction.correct_label
                                         ? "correct"
                                         : undefined
                                     : undefined;
@@ -759,9 +773,32 @@ export default function DemoPage() {
           </div>
           <div className="mt-4 grid md:grid-cols-2 gap-4">
             <div>
-              <div className="text-xs font-bold text-muted mb-1.5">원문 (한국어 지시)</div>
-              <blockquote className="rounded-xl bg-[#faf8f2] border border-line p-3 text-[0.95rem]">
-                “{HALLUCINATION_DEMO_SOURCE}”
+              <div className="text-xs font-bold text-muted mb-1.5">원문 (한국어 지시) — 초안과 대조된 원문 단어는 초록으로</div>
+              <blockquote className="rounded-xl bg-[#faf8f2] border border-line p-3 text-[0.95rem]" data-testid="guard-source">
+                {(() => {
+                  const hits = (guardResult?.diff ?? [])
+                    .filter((f) => f.grounded && f.value && f.kind !== "title")
+                    .map((f) => f.value)
+                    .filter((v) => v && HALLUCINATION_DEMO_SOURCE.includes(v));
+                  if (!hits.length) return <>“{HALLUCINATION_DEMO_SOURCE}”</>;
+                  const esc = hits.map((h) => h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+                  const parts = HALLUCINATION_DEMO_SOURCE.split(new RegExp(`(${esc})`, "g"));
+                  return (
+                    <>
+                      “
+                      {parts.map((p, i) =>
+                        hits.includes(p) ? (
+                          <mark key={i} className="bg-[#cdeeda] text-brand-dark rounded px-0.5 font-bold">
+                            {p}
+                          </mark>
+                        ) : (
+                          <span key={i}>{p}</span>
+                        ),
+                      )}
+                      ”
+                    </>
+                  );
+                })()}
               </blockquote>
               <div className="text-xs font-bold text-muted mt-3 mb-1.5">모의 AI 초안 (untrusted)</div>
               <pre className="mono text-[0.72rem] leading-relaxed bg-[#1b1a17] text-[#e9e4d8] rounded-xl p-3 overflow-x-auto">
@@ -796,6 +833,31 @@ export default function DemoPage() {
                         </li>
                       ))}
                     </ul>
+                  )}
+                  {guardResult.diff && guardResult.diff.length > 0 && (
+                    <div className="mt-3" data-testid="guard-diff">
+                      <div className="text-xs font-bold text-muted mb-1.5">
+                        AI 초안 필드 diff — {guardResult.summary?.fields ?? guardResult.diff.length}개 중{" "}
+                        {guardResult.summary?.blocked_fields ?? guardResult.diff.filter((f) => !f.grounded).length}개 차단
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {guardResult.diff.map((f, i) => (
+                          <span
+                            key={i}
+                            data-grounded={f.grounded}
+                            className={`chip border text-[0.78rem] ${
+                              f.grounded
+                                ? "bg-white border-line text-ink"
+                                : "bg-danger text-white border-danger line-through font-bold"
+                            }`}
+                          >
+                            <span className="opacity-70 mr-1 not-italic no-underline">{f.label}</span>
+                            {f.value}
+                            {!f.grounded && <span className="ml-1 no-underline">✕</span>}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
                   )}
                   {guardResult.blocked && (
                     <p className="text-xs text-muted mt-2">

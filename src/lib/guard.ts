@@ -120,3 +120,55 @@ export function checkGrounding(source: string, candidate: unknown): GroundingRes
 /** Demo candidate used on /demo to show the guard blocking an invented ingredient/quantity/time. */
 export const HALLUCINATION_DEMO_CANDIDATE = DEMO_CANDIDATE;
 export const HALLUCINATION_DEMO_SOURCE = DEMO_SOURCE;
+
+// ---------------------------------------------------------------------------
+// Grounding Diff — every field an AI draft proposes, flagged grounded / invented.
+// Used by the /demo "원문 vs AI 초안" split view: the judge can SEE which words
+// came from the source and which ones the guard struck out.
+// ---------------------------------------------------------------------------
+
+export interface GroundingField {
+  task_index: number;
+  kind: "item" | "quantity" | "deadline" | "location" | "title";
+  label: string;
+  value: string;
+  grounded: boolean;
+}
+
+export function groundingFields(source: string, candidate: unknown, violations: GroundingViolation[]): GroundingField[] {
+  const parsed = CandidateInstructionSchema.safeParse(candidate);
+  if (!parsed.success) return [];
+  const fields: GroundingField[] = [];
+  parsed.data.tasks.forEach((t, i) => {
+    const bad = (prefix: string) => violations.some((v) => v.field.startsWith(`tasks[${i}].${prefix}`));
+    if (t.item) {
+      fields.push({ task_index: i, kind: "item", label: "재료", value: t.item, grounded: !bad("item") });
+    }
+    if (t.quantity) {
+      const q = t.quantity;
+      const value = q.raw ?? [q.value ?? "", q.unit ?? ""].join("").trim();
+      if (value) fields.push({ task_index: i, kind: "quantity", label: "수량", value, grounded: !bad("quantity") });
+    }
+    if (t.deadline) {
+      const d = t.deadline;
+      const value = d.raw ?? d.time ?? "";
+      if (value) {
+        const grounded = !bad("deadline") && (!d.time || !bad("deadline"));
+        fields.push({ task_index: i, kind: "deadline", label: "시간", value, grounded });
+      }
+    }
+    if (t.location) {
+      fields.push({ task_index: i, kind: "location", label: "장소", value: t.location, grounded: !bad("location") });
+    }
+    if (bad("title_ko")) {
+      fields.push({ task_index: i, kind: "title", label: "제목", value: t.title_ko, grounded: false });
+    }
+  });
+  // Title of a task whose fields all passed is shown as grounded too.
+  parsed.data.tasks.forEach((t, i) => {
+    if (!fields.some((f) => f.task_index === i && f.kind === "title") && !violations.some((v) => v.field.startsWith(`tasks[${i}].title_ko`))) {
+      fields.push({ task_index: i, kind: "title", label: "제목", value: t.title_ko, grounded: true });
+    }
+  });
+  return fields;
+}

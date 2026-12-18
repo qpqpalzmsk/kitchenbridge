@@ -184,17 +184,27 @@ export const ReadbackQuestionSchema = z.object({
   prompt: z.string(),
   prompt_ko: z.string(),
   options: z.array(ReadbackOptionSchema),
+  /** SERVER-ONLY answer key — never sent to a client (see public.ts). */
   correct: z.string(),
+  /** SERVER-ONLY re-explanation shown only after a wrong answer (returned in corrections). */
   explain: z.string(),
   explain_ko: z.string(),
   source_ko: z.string(),
 });
 export type ReadbackQuestion = z.infer<typeof ReadbackQuestionSchema>;
 
+/** What the browser is allowed to see for a read-back question: no answer key, no explanation. */
+export type PublicReadbackQuestion = Omit<ReadbackQuestion, "correct" | "explain" | "explain_ko">;
+export const ReadbackQuestionPublicSchema = ReadbackQuestionSchema.omit({ correct: true, explain: true, explain_ko: true });
+
 export const ConfirmationSchema = z.object({
   id: z.string(),
+  /** Device/worker identifier (localStorage per language in the demo; signed-in member in production). */
+  worker_id: z.string().default(""),
   member_name: z.string(),
   lang: LangSchema,
+  /** true when the server picked answers for the /demo scripted walkthrough (badge: 데모 자동). */
+  auto: z.boolean().default(false),
   answers: z.array(
     z.object({
       question_id: z.string(),
@@ -211,6 +221,7 @@ export type Confirmation = z.infer<typeof ConfirmationSchema>;
 
 export const QuestionSchema = z.object({
   id: z.string(),
+  worker_id: z.string().default(""),
   member_name: z.string(),
   lang: LangSchema,
   text_orig: z.string(),
@@ -247,10 +258,19 @@ export const AuditEntrySchema = z.object({
   detail: z.string().optional(),
 });
 
+/** One checklist tick: who checked the item and when. */
+export const CheckMarkSchema = z.object({
+  worker_id: z.string().default(""),
+  at: z.string(),
+});
+export type CheckMark = z.infer<typeof CheckMarkSchema>;
+
 export const TaskRecordSchema = z.object({
   id: z.string(),
   scenario_key: z.string().nullable().default(null),
   scenario_title: z.string().nullable().default(null),
+  /** true only for tasks created by the server seed (buildSeedState) — required for demo auto-grading. */
+  seeded: z.boolean().default(false),
   created_at: z.string(),
   updated_at: z.string(),
   source_text: z.string(),
@@ -274,11 +294,17 @@ export const TaskRecordSchema = z.object({
   completed_at: z.string().nullable().default(null),
   confirmations: z.array(ConfirmationSchema).default([]),
   questions: z.array(QuestionSchema).default([]),
-  checks: z.record(z.string(), z.boolean()).default({}),
+  /** taskItemId → { worker_id, at } — one tick per item, recording who completed it and when. */
+  checks: z.record(z.string(), CheckMarkSchema).default({}),
   gate: GateSchema,
   audit: z.array(AuditEntrySchema).default([]),
 });
 export type TaskRecord = z.infer<typeof TaskRecordSchema>;
+
+/** Task shape exposed to the browser: read-back answer keys and explanations are stripped. */
+export type PublicTaskRecord = Omit<TaskRecord, "readback"> & {
+  readback: { vi: PublicReadbackQuestion[]; zh: PublicReadbackQuestion[] } | null;
+};
 
 export const UnitDictEntrySchema = z.object({
   id: z.string(),
@@ -298,8 +324,9 @@ export const StoreProfileSchema = z.object({
 });
 export type StoreProfile = z.infer<typeof StoreProfileSchema>;
 
+export const STATE_VERSION = 2;
 export const AppStateSchema = z.object({
-  version: z.number().default(1),
+  version: z.number().default(STATE_VERSION),
   store: StoreProfileSchema,
   unit_dict: z.array(UnitDictEntrySchema),
   tasks: z.array(TaskRecordSchema),
@@ -307,6 +334,7 @@ export const AppStateSchema = z.object({
   reset_count: z.number().default(0),
 });
 export type AppState = z.infer<typeof AppStateSchema>;
+export type PublicAppState = Omit<AppState, "tasks"> & { tasks: PublicTaskRecord[] };
 
 // -------------------- LLM candidate (untrusted) schema --------------------
 

@@ -104,12 +104,28 @@ def tasks_by_key():
     return {t["scenario_key"]: t for t in st["state"]["tasks"]}, st
 
 
+def state_file():
+    return os.path.join(PROJECT, ".data", "state.json")
+
+
+def answer_key(task_id: str, lang: str):
+    """The answer key is SERVER-SIDE only — the E2E reads the local store file directly
+    (never the HTTP API) to play the worker's part."""
+    with open(state_file(), encoding="utf-8") as f:
+        st = json.load(f)
+    t = next(x for x in st["tasks"] if x["id"] == task_id)
+    return t["readback"][lang]
+
+
 def main():
     env = os.environ.copy()
     env["PATH"] = os.path.dirname(NODE_BIN) + ":" + env.get("PATH", "")
     env["NEXT_TELEMETRY_DISABLED"] = "1"
-    server_log = open(os.path.join(PROJECT, ".data", "e2e-server.log"), "w")
     os.makedirs(os.path.join(PROJECT, ".data"), exist_ok=True)
+    # Start from a clean store to verify /api/health is read-only (no write-on-read).
+    if os.path.exists(state_file()):
+        os.remove(state_file())
+    server_log = open(os.path.join(PROJECT, ".data", "e2e-server.log"), "w")
     proc = subprocess.Popen(
         [NODE_BIN, os.path.join(PROJECT, "node_modules", "next", "dist", "bin", "next"), "start", "-p", str(PORT)],
         cwd=PROJECT,
@@ -120,6 +136,13 @@ def main():
     try:
         health = wait_health()
         print("server up:", health.get("service"), health.get("dataBackend"), flush=True)
+        check("health GET on empty store is 200 + initialized:false", health.get("initialized") is False, json.dumps({k: health.get(k) for k in ("initialized", "tasks", "hints")}, ensure_ascii=False))
+        check("health GET did NOT create .data/state.json (no write-on-read)", not os.path.exists(state_file()), state_file())
+        health_dump = json.dumps({"ai": health.get("ai", {}), "polly": health.get("polly", {})})
+        check("health exposes no model id / region value", "model_id" not in health_dump and "region" not in health_dump and "polly" in health_dump, health_dump)
+        # First /api/state GET (file mode) is the demo auto-seed → the file now exists.
+        api("GET", "/api/state")
+        check("file-mode GET /api/state auto-seeds the demo store", os.path.exists(state_file()))
 
         from playwright.sync_api import sync_playwright
 
@@ -214,10 +237,15 @@ def main():
             wait_text(page, "데모 완료")
             shot(page, "11-demo-step7-done-desktop-1440.png")
 
-            # 5) hallucination guard demo
+            # 5) hallucination guard demo + grounding diff visualization
             click_button(page, r"모의 AI 초안\(환각 포함\) 검사")
             wait_text(page, "BLOCKED — 원문에 없는 내용(fail-closed)")
             wait_text(page, "원문에 없는 식재료 ‘돼지고기’")
+            page.get_by_test_id("guard-diff").wait_for(state="visible", timeout=10000)
+            body = page.inner_text("body")
+            check("grounding diff shows blocked fields", "개 차단" in body and "돼지고기" in body, "")
+            check("grounding diff marks source words (mark)", page.locator("[data-testid=guard-source] mark").count() >= 1, "")
+            check("grounding diff has red struck chips", page.locator("[data-testid=guard-diff] [data-grounded=false]").count() >= 3, "")
             shot(page, "12-demo-guard-hallucination-blocked-desktop-1440.png")
             click_button(page, r"원문 준수 초안 검사")
             wait_text(page, "PASSED — 원문과 일치")
@@ -229,9 +257,18 @@ def main():
             page.goto(BASE + f"/manager?task={s2}", wait_until="networkidle")
             wait_text(page, "이해 확인됨 ✅")
             wait_text(page, "오답 1개 감지")
+            wait_text(page, "데모 자동")
             shot(page, "14-manager-understood-after-demo-desktop-1440.png")
             body = page.inner_text("body")
             check("manager sees 2 read-back attempts (wrong then pass)", "1차 시도" in body and "2차 시도" in body)
+            # per-worker panel + QR + AWS trace
+            page.get_by_test_id("worker-progress").wait_for(state="visible", timeout=10000)
+            page.get_by_test_id("worker-qr").wait_for(state="visible", timeout=10000)
+            page.get_by_test_id("aws-trace").wait_for(state="visible", timeout=10000)
+            check("per-worker row names the demo worker", "Nguyễn Văn A" in page.get_by_test_id("worker-progress").inner_text(), "")
+            qr_natural = page.locator("[data-testid=worker-qr] img").evaluate("el => el.complete && el.naturalWidth > 0")
+            check("QR image renders (server-generated SVG)", bool(qr_natural), "")
+            shot(page, "26-manager-per-worker-qr-desktop-1440.png")
 
             # 7) Scenario A: clarify vague → ack → ready to send (gate passes)
             _, st = api("GET", "/api/state")
@@ -252,14 +289,22 @@ def main():
             code, r = api("POST", f"/api/tasks/{s1}/send", {})
             check("S1 send accepted after gate passes", code == 200 and r["task"]["status"] == "sent")
             t1 = r["task"]
-            rbv = t1["readback"]["vi"]
+            rb_public = json.dumps(t1["readback"])
+            check("API response never contains read-back answer keys", '"correct"' not in rb_public and '"explain"' not in rb_public, "")
+            _, st_pub = api("GET", "/api/state")
+            st_pub_task = next(t for t in st_pub["state"]["tasks"] if t["id"] == s1)
+            check("/api/state never contains read-back answer keys", '"correct"' not in json.dumps(st_pub_task["readback"]) and '"explain"' not in json.dumps(st_pub_task["readback"]), "")
+            rbv = answer_key(s1, "vi")
 
-            # 8) worker vi: checklist + readback wrong → re-explain → pass
+            # 8) worker vi: checklist (locked until read-back) + read-back wrong → re-explain → pass
             page.set_viewport_size({"width": 390, "height": 844})
             page.goto(BASE + f"/worker?task={s1}&lang=vi", wait_until="networkidle")
             wait_text(page, "Danh sách kiểm tra của bếp trưởng")
             wait_text(page, "CẨN THẬN LỬA")
             wait_text(page, "Chỉ văn bản")
+            page.get_by_test_id("check-locked").wait_for(state="visible", timeout=10000)
+            check("check rows are locked before read-back passes", page.locator("button.check-row").first.is_disabled(), "")
+            check("checking before pass is rejected by the API (409 readback_required)", api("POST", f"/api/tasks/{s1}/check", {"task_item_id": rbv[0]["id"] if False else st_pub_task["structured"]["tasks"][0]["id"], "done": True, "worker_id": "vi-e2e-locked"})[0] == 409, "")
             shot(page, "16-worker-vi-s1-checklist-mobile-390.png")
 
             # q0 wrong, others correct
@@ -282,7 +327,7 @@ def main():
             wait_text(page, "Đã xác nhận hiểu")
             shot(page, "18-worker-vi-readback-passed-mobile-390.png")
 
-            # tick all checkboxes → completed
+            # tick all checkboxes → completed (now unlocked for this worker)
             checks = page.locator("button.check-row")
             n = checks.count()
             for i in range(n):
@@ -294,6 +339,16 @@ def main():
             _, st = api("GET", "/api/state")
             t1_now = next(t for t in st["state"]["tasks"] if t["id"] == s1)
             check("S1 completes after readback pass + all checks", t1_now["status"] == "completed", t1_now["status"])
+            check("checks record who & when (worker_id + at)", all(isinstance(v, dict) and v.get("worker_id") and v.get("at") for v in t1_now["checks"].values()), json.dumps(t1_now["checks"])[:200])
+
+            # vi listen: device voice or honest fallback notice (Polly has no Vietnamese)
+            click_button(page, r"Nghe \(giọng thiết bị")
+            page.wait_for_timeout(500)
+            notice = page.get_by_test_id("speech-notice")
+            notice.wait_for(state="visible", timeout=10000)
+            notice_text = notice.inner_text()
+            check("vi listen shows device-voice / honest fallback notice", ("Web Speech" in notice_text) or ("giọng" in notice_text), notice_text)
+            shot(page, "27-worker-vi-listen-mobile-390.png")
 
             # 9) worker zh: checklist + listen button
             page.goto(BASE + f"/worker?task={s2}&lang=zh", wait_until="networkidle")
