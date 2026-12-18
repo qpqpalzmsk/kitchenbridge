@@ -1,0 +1,829 @@
+"use client";
+
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { AppShell } from "@/components/AppShell";
+import { CheckIcon, LockIcon, QuestionIcon, WarningIcon } from "@/components/Icons";
+import {
+  apiGet,
+  apiSend,
+  fmtDateTime,
+  fmtTime,
+  statusChipClass,
+  STATUS_LABEL,
+  type StateResponse,
+} from "@/lib/client";
+import { DEMO_SCENARIOS } from "@/lib/demo-data";
+import type { Ambiguity, SafetyKind, TaskRecord, TaskStatus } from "@/lib/schema";
+
+const SAFETY_BADGE: Record<SafetyKind, string> = {
+  allergy: "알레르기",
+  fire: "화기·가스",
+  knife: "칼",
+  hot: "뜨거움",
+  hygiene: "위생",
+  other: "주의",
+};
+
+const AMB_KIND_LABEL: Record<Ambiguity["kind"], string> = {
+  unit: "단위 확인",
+  time: "시각 확인",
+  vague: "모호한 표현",
+  quantity: "수량 확인",
+};
+
+function gateTone(task: TaskRecord): "blocked" | "warn" | "ok" {
+  if (task.gate.can_send) return "ok";
+  if (task.status === "blocked") return "blocked";
+  return "warn";
+}
+
+export default function ManagerPage() {
+  return (
+    <Suspense fallback={<AppShell active="manager"><div className="mx-auto max-w-[1240px] px-4 py-10 text-muted">불러오는 중…</div></AppShell>}>
+      <ManagerInner />
+    </Suspense>
+  );
+}
+
+function ManagerInner() {
+  const params = useSearchParams();
+  const paramTask = params.get("task");
+  const [data, setData] = useState<StateResponse | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(paramTask);
+  const [text, setText] = useState("");
+  const [scenarioKey, setScenarioKey] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({});
+
+  const load = useCallback(async (selectId?: string | null) => {
+    const res = await apiGet<StateResponse>("/api/state");
+    if (res.ok && res.state) {
+      setData(res);
+      if (selectId) setSelectedId(selectId);
+    } else {
+      setError(res.error ?? "상태를 불러오지 못했습니다.");
+    }
+  }, []);
+
+  useEffect(() => {
+    void load(paramTask);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const task = useMemo(() => {
+    if (!data) return null;
+    return data.state.tasks.find((t) => t.id === selectedId) ?? data.state.tasks[0] ?? null;
+  }, [data, selectedId]);
+
+  const scenario = useMemo(
+    () => DEMO_SCENARIOS.find((s) => s.key === task?.scenario_key) ?? null,
+    [task],
+  );
+
+  const replaceTask = (t: TaskRecord) => {
+    setData((prev) =>
+      prev
+        ? { ...prev, state: { ...prev.state, tasks: prev.state.tasks.map((x) => (x.id === t.id ? t : x)) } }
+        : prev,
+    );
+  };
+
+  async function createTask() {
+    const src = text.trim();
+    if (!src) {
+      setError("지시 내용을 입력해 주세요.");
+      return;
+    }
+    setBusy("create");
+    setError(null);
+    const sc = DEMO_SCENARIOS.find((s) => s.key === scenarioKey && s.source === src);
+    const res = await apiSend<{ task: TaskRecord }>("/api/tasks", "POST", {
+      source_text: src,
+      scenario_key: sc?.key ?? null,
+    });
+    setBusy(null);
+    if (res.ok && res.task) {
+      setSelectedId(res.task.id);
+      setText("");
+      setScenarioKey(null);
+      await load(res.task.id);
+    } else {
+      setError(res.error ?? "지시를 구조화하지 못했습니다.");
+    }
+  }
+
+  async function clarify(ambId: string, answer: string) {
+    if (!task) return;
+    if (!answer.trim()) {
+      setError("답변을 입력해 주세요.");
+      return;
+    }
+    setBusy(`clarify:${ambId}`);
+    setError(null);
+    const res = await apiSend<{ task: TaskRecord }>(`/api/tasks/${task.id}/clarify`, "POST", {
+      ambiguity_id: ambId,
+      answer,
+    });
+    setBusy(null);
+    if (res.ok && res.task) {
+      replaceTask(res.task);
+      setAnswers((prev) => ({ ...prev, [ambId]: "" }));
+      await load(task.id);
+    } else {
+      setError(res.error ?? "확인 답변을 저장하지 못했습니다.");
+    }
+  }
+
+  async function ackSafety() {
+    if (!task) return;
+    setBusy("ack");
+    setError(null);
+    const res = await apiSend<{ task: TaskRecord }>(`/api/tasks/${task.id}/ack`, "POST");
+    setBusy(null);
+    if (res.ok && res.task) {
+      replaceTask(res.task);
+      await load(task.id);
+    } else setError(res.error ?? "안전 확인을 저장하지 못했습니다.");
+  }
+
+  async function sendTask() {
+    if (!task) return;
+    setBusy("send");
+    setError(null);
+    const res = await apiSend<{ task: TaskRecord }>(`/api/tasks/${task.id}/send`, "POST");
+    setBusy(null);
+    if (res.ok && res.task) {
+      replaceTask(res.task);
+      await load(task.id);
+    } else {
+      const reasons = (res.reasons ?? []).map((r) => r.text).join(" ");
+      setError(`${res.error ?? "발송이 차단되었습니다."}${reasons ? ` — ${reasons}` : ""}`);
+    }
+  }
+
+  async function submitAnswer(qid: string) {
+    if (!task) return;
+    const a = (answerDrafts[qid] ?? "").trim();
+    if (!a) {
+      setError("답변을 입력해 주세요.");
+      return;
+    }
+    setBusy(`answer:${qid}`);
+    setError(null);
+    const res = await apiSend<{ task: TaskRecord }>(`/api/tasks/${task.id}/questions`, "PATCH", {
+      question_id: qid,
+      answer_ko: a,
+    });
+    setBusy(null);
+    if (res.ok && res.task) {
+      replaceTask(res.task);
+      setAnswerDrafts((prev) => ({ ...prev, [qid]: "" }));
+      await load(task.id);
+    } else setError(res.error ?? "답변을 보내지 못했습니다.");
+  }
+
+  async function resetDemo() {
+    setBusy("reset");
+    setError(null);
+    const res = await apiSend<{ state?: unknown }>("/api/demo/reset", "POST");
+    setBusy(null);
+    if (res.ok) {
+      setSelectedId(null);
+      await load(null);
+    }
+  }
+
+  function pickScenario(sc: (typeof DEMO_SCENARIOS)[number]) {
+    setText(sc.source);
+    setScenarioKey(sc.key);
+    setError(null);
+  }
+
+  const quickAnswers = scenario?.quick_answers ?? ["네, 그렇게 해 주세요", "18시 전까지 끝내 주세요"];
+
+  return (
+    <AppShell active="manager">
+      <div className="mx-auto max-w-[1240px] px-4 sm:px-6 py-6">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <div className="section-eyebrow">주방장 · 점주 화면</div>
+            <h1 className="text-[1.7rem] font-extrabold tracking-tight">지시 구조화 · 확인 · 발송</h1>
+            <p className="text-sm text-muted">
+              모호하거나 안전 위험이 있는 지시는 확인을 마칠 때까지 <b>발송할 수 없습니다 (fail-closed)</b>.
+            </p>
+          </div>
+          <button type="button" className="btn btn-ghost text-sm" onClick={resetDemo} disabled={busy === "reset"}>
+            ↺ 데모 초기화
+          </button>
+        </div>
+
+        {error && (
+          <div className="mt-3 rounded-xl border border-[#f3b9b3] bg-danger-soft text-danger px-4 py-3 text-sm font-semibold" role="alert">
+            {error}
+          </div>
+        )}
+
+        <div className="mt-5 grid lg:grid-cols-[370px_minmax(0,1fr)] gap-5 items-start">
+          {/* Left column */}
+          <div className="space-y-4 lg:sticky lg:top-[76px]">
+            <section className="card p-4">
+              <h2 className="font-extrabold">새 지시 입력</h2>
+              <p className="text-xs text-muted mt-0.5">한국어로 말하듯 입력하세요. 시나리오 버튼으로 예시를 채울 수 있습니다.</p>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {DEMO_SCENARIOS.map((sc) => (
+                  <button
+                    key={sc.key}
+                    type="button"
+                    onClick={() => pickScenario(sc)}
+                    className={`chip border cursor-pointer ${
+                      scenarioKey === sc.key ? "bg-[#1b1a17] text-white border-[#1b1a17]" : "bg-white border-line text-ink"
+                    }`}
+                  >
+                    {sc.badge} · {sc.title.split(" ").slice(0, 3).join(" ")}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                className="input mt-3 resize-y text-[0.95rem] leading-relaxed"
+                rows={5}
+                placeholder="예) 양파 두 박스 썰어서 냉장고 2층에 넣고, 김치찌개 한 솥 끓여 놓아라. 6시 전에 끝내고…"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+              <button type="button" className="btn btn-primary w-full mt-3" onClick={createTask} disabled={busy === "create"}>
+                {busy === "create" ? "구조화 중…" : "구조화 · 모호성 검사"}
+              </button>
+            </section>
+
+            <section className="card p-4">
+              <h2 className="font-extrabold">오늘의 지시</h2>
+              <div className="mt-2 space-y-2">
+                {(data?.state.tasks ?? []).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setSelectedId(t.id)}
+                    className={`w-full text-left rounded-xl border p-3 transition-colors ${
+                      task?.id === t.id ? "border-[#1b6b45] bg-brand-soft" : "border-line bg-white hover:bg-[#faf8f2]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[0.72rem] font-bold text-muted">{t.scenario_key ? t.scenario_key : "직접 입력"}</span>
+                      <span className={`chip ${statusChipClass(t.status)}`}>{STATUS_LABEL[t.status]}</span>
+                    </div>
+                    <div className="mt-1 font-bold text-[0.9rem] leading-snug line-clamp-2">
+                      {t.scenario_title ?? t.source_text}
+                    </div>
+                    <div className="text-[0.72rem] text-muted mt-1">{fmtDateTime(t.updated_at)}</div>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="card p-4">
+              <h2 className="font-extrabold text-sm">매장 단위 사전</h2>
+              {data?.state.unit_dict.length ? (
+                <ul className="mt-2 space-y-1.5 text-[0.85rem]">
+                  {data.state.unit_dict.map((u) => (
+                    <li key={u.id} className="flex items-center justify-between gap-2 bg-[#faf8f2] border border-line rounded-lg px-2.5 py-1.5">
+                      <span>{u.label}</span>
+                      <span className="text-[0.7rem] text-muted">자동 변환</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-muted mt-1">
+                  아직 저장된 단위가 없습니다. 단위 확인(“양파 1박스 = ??? kg”)에 답하면 여기에 저장되어 다음부터 자동 변환됩니다.
+                </p>
+              )}
+            </section>
+          </div>
+
+          {/* Right column */}
+          <div className="min-w-0">
+            {!task ? (
+              <div className="card p-8 text-center text-muted">왼쪽에서 지시를 입력하거나 불러오세요.</div>
+            ) : (
+              <TaskDetail
+                task={task}
+                quickAnswers={quickAnswers}
+                answers={answers}
+                setAnswers={setAnswers}
+                answerDrafts={answerDrafts}
+                setAnswerDrafts={setAnswerDrafts}
+                busy={busy}
+                clarify={clarify}
+                ackSafety={ackSafety}
+                sendTask={sendTask}
+                submitAnswer={submitAnswer}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+    </AppShell>
+  );
+}
+
+function TaskDetail(props: {
+  task: TaskRecord;
+  quickAnswers: string[];
+  answers: Record<string, string>;
+  setAnswers: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  answerDrafts: Record<string, string>;
+  setAnswerDrafts: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  busy: string | null;
+  clarify: (ambId: string, answer: string) => void;
+  ackSafety: () => void;
+  sendTask: () => void;
+  submitAnswer: (qid: string) => void;
+}) {
+  const { task } = props;
+  const s = task.structured;
+  const tone = gateTone(task);
+  const unresolved = s.ambiguities.filter((a) => !a.resolved);
+  const scenario = DEMO_SCENARIOS.find((x) => x.key === task.scenario_key);
+  const doneCount = s.tasks.filter((t) => task.checks[t.id]).length;
+  const sent = ["sent", "understood", "completed"].includes(task.status);
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      <section className="card p-5 sm:p-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="section-eyebrow">{task.scenario_key ? "Demo 시나리오" : "직접 입력"}</span>
+          <span className={`chip ${statusChipClass(task.status)}`}>{STATUS_LABEL[task.status]}</span>
+          <span className="chip bg-white border border-line text-muted">
+            파서: {s.parser === "bedrock" ? "Amazon Bedrock" : s.parser === "bedrock+guard-fallback" ? "Bedrock 차단 → 규칙" : "결정적 규칙"}
+          </span>
+          <span className="ml-auto text-xs text-muted">{fmtDateTime(task.created_at)}</span>
+        </div>
+        {task.scenario_title && <h2 className="mt-2 text-[1.25rem] font-extrabold tracking-tight">{task.scenario_title}</h2>}
+        <blockquote className="mt-3 rounded-xl bg-[#faf8f2] border border-line p-3.5 text-[0.95rem] leading-relaxed">
+          “{task.source_text}”
+        </blockquote>
+
+        {/* Gate banner */}
+        {tone === "ok" && (
+          <div className="mt-4 rounded-xl bg-brand-soft border border-[#a9d6bd] text-brand-dark px-4 py-3">
+            <div className="flex items-center gap-2 font-extrabold">
+              <CheckIcon className="w-5 h-5" /> 발송 게이트 통과 — 모든 확인·검증 완료
+            </div>
+            <p className="text-xs mt-0.5 opacity-80">모호성 0건 · 안전 확인 완료 · 원문 근거 확인 · 베트남어/중국어 역번역 검증 통과</p>
+          </div>
+        )}
+        {tone === "blocked" && (
+          <div className="mt-4 rounded-xl bg-danger-soft border border-[#f3b9b3] text-danger px-4 py-3">
+            <div className="flex items-center gap-2 font-extrabold">
+              <LockIcon className="w-5 h-5" /> 발송 차단 (fail-closed)
+            </div>
+            <ul className="mt-1.5 list-disc pl-5 text-[0.88rem] space-y-0.5">
+              {task.gate.reasons.map((r, i) => (
+                <li key={i}>{r.text}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {tone === "warn" && (
+          <div className="mt-4 rounded-xl bg-warn-soft border border-[#f0d5a6] text-warn px-4 py-3">
+            <div className="flex items-center gap-2 font-extrabold">
+              <LockIcon className="w-5 h-5" /> 확인이 끝날 때까지 발송이 차단됩니다
+            </div>
+            <ul className="mt-1.5 list-disc pl-5 text-[0.88rem] space-y-0.5">
+              {task.gate.reasons.map((r, i) => (
+                <li key={i}>{r.text}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+
+      {/* Ambiguities */}
+      {s.ambiguities.length > 0 && (
+        <section className="card p-5 sm:p-6">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-extrabold text-[1.05rem]">
+              확인 필요 질문 <span className="text-muted text-sm font-bold">({unresolved.length}개 대기 / 전체 {s.ambiguities.length}개)</span>
+            </h3>
+            {unresolved.length === 0 && (
+              <span className="chip bg-brand-soft text-brand-dark border border-[#a9d6bd]">
+                <CheckIcon className="w-3.5 h-3.5" /> 모두 확인됨
+              </span>
+            )}
+          </div>
+          <div className="mt-3 space-y-3">
+            {s.ambiguities.map((a) => {
+              const preset = scenario?.presets.find(
+                (p) => a.term.includes(p.match) || p.match.includes(a.term) || a.question_ko.includes(p.match),
+              );
+              return (
+                <div
+                  key={a.id}
+                  className={`rounded-xl border p-3.5 ${a.resolved ? "border-[#a9d6bd] bg-[#f4faf6]" : "border-[#f0d5a6] bg-warn-soft/60"}`}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="chip bg-white border border-line text-warn">{AMB_KIND_LABEL[a.kind]}</span>
+                    <span className="font-bold text-[0.95rem]">{a.question_ko}</span>
+                  </div>
+                  {a.resolved ? (
+                    <div className="mt-2 text-[0.9rem] text-brand-dark font-bold">
+                      ✓ 확인됨 — {a.resolution_ko}
+                      <span className="ml-2 font-normal text-xs text-muted">답: “{a.answer}”</span>
+                    </div>
+                  ) : (
+                    <div className="mt-2.5">
+                      {a.suggestions.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {a.suggestions.map((sg) => (
+                            <button
+                              key={sg}
+                              type="button"
+                              className="btn btn-ghost text-sm min-h-[42px] py-1.5"
+                              disabled={props.busy === `clarify:${a.id}`}
+                              onClick={() => props.clarify(a.id, sg)}
+                            >
+                              {sg}
+                              {preset?.answer === sg ? " (추천)" : ""}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <div className="mt-2 flex gap-2">
+                        <input
+                          className="input"
+                          placeholder={a.kind === "unit" ? `예: 10${a.base_unit ?? "kg"}` : "직접 입력"}
+                          value={props.answers[a.id] ?? ""}
+                          onChange={(e) => props.setAnswers((p) => ({ ...p, [a.id]: e.target.value }))}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") props.clarify(a.id, props.answers[a.id] ?? "");
+                          }}
+                          aria-label={`${a.term} 확인 답변`}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-dark shrink-0"
+                          disabled={props.busy === `clarify:${a.id}`}
+                          onClick={() => props.clarify(a.id, props.answers[a.id] ?? "")}
+                        >
+                          확인 저장
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Safety */}
+      {(s.safety.length > 0 || s.safety_conflicts.length > 0) && (
+        <section className="card p-5 sm:p-6">
+          <h3 className="font-extrabold text-[1.05rem]">안전 · 알레르기 항목</h3>
+          {s.safety_conflicts.length > 0 && (
+            <div className="mt-3 rounded-xl border border-[#f3b9b3] bg-danger-soft text-danger p-3.5">
+              <div className="flex items-center gap-2 font-extrabold">
+                <WarningIcon className="w-5 h-5" /> 안전 검증 실패 — 알레르기 경고와 충돌하는 작업
+              </div>
+              {s.safety_conflicts.map((c, i) => (
+                <p key={i} className="mt-1 text-[0.9rem]">
+                  {c.message}
+                </p>
+              ))}
+              <p className="mt-1 text-xs opacity-80">
+                원문을 고쳐 다시 입력하기 전까지 이 지시는 절대 발송할 수 없습니다. (예: ‘새우 볶음밥’ 작업을 빼거나 다른 메뉴로)
+              </p>
+            </div>
+          )}
+          <ul className="mt-3 space-y-2">
+            {s.safety.map((item) => (
+              <li key={item.id} className="rounded-xl border border-[#f3b9b3] bg-[#fff7f6] p-3.5 flex gap-3">
+                <span className="mt-0.5 w-9 h-9 rounded-full bg-danger text-white grid place-items-center shrink-0">
+                  <WarningIcon className="w-5 h-5" />
+                </span>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="chip bg-danger text-white">{SAFETY_BADGE[item.kind]}</span>
+                    <span className="font-extrabold text-[0.95rem]">{item.text_ko}</span>
+                  </div>
+                  <div className="text-[0.82rem] text-muted mt-1">원문: “{item.detail_ko}”</div>
+                  <div className="text-[0.78rem] text-danger mt-0.5 font-bold">되읽기 필수</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {s.safety.length > 0 && s.safety_conflicts.length === 0 && (
+            <label className="mt-3 flex items-start gap-3 rounded-xl border border-line bg-[#faf8f2] p-3.5 cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-1 w-5 h-5 accent-[#1b6b45]"
+                checked={task.ack.safety_reviewed}
+                disabled={task.ack.safety_reviewed || unresolved.length > 0 || props.busy === "ack"}
+                onChange={() => props.ackSafety()}
+              />
+              <span className="text-[0.9rem]">
+                <b>안전·알레르기 항목을 원문대로 확인했습니다.</b> (이 확인과 되읽기 없이는 발송되지 않습니다)
+              </span>
+            </label>
+          )}
+        </section>
+      )}
+
+      {/* Tasks */}
+      <section className="card p-5 sm:p-6">
+        <h3 className="font-extrabold text-[1.05rem]">구조화된 작업 카드 ({s.tasks.length})</h3>
+        {s.tasks.length === 0 ? (
+          <p className="mt-2 text-sm text-muted">작업을 찾지 못했습니다. 지시를 다시 입력해 주세요.</p>
+        ) : (
+          <ol className="mt-3 space-y-3">
+            {s.tasks.map((t, i) => (
+              <li key={t.id} className="rounded-xl border border-line bg-white p-4">
+                <div className="flex items-start gap-3">
+                  <span className="shrink-0 w-7 h-7 rounded-full bg-[#1b1a17] text-white text-sm font-extrabold grid place-items-center">
+                    {i + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-extrabold text-[1.02rem] leading-snug">{t.title_ko}</div>
+                    <div className="mt-2 grid sm:grid-cols-2 gap-x-5 gap-y-1.5 text-[0.86rem]">
+                      <Fact label="품목" value={t.item ?? "—"} />
+                      <Fact
+                        label="수량"
+                        value={
+                          t.quantity
+                            ? `${t.quantity.raw} (${t.quantity.value ?? "?"}${t.quantity.unit ?? ""})${
+                                t.quantity.normalized && t.quantity.normalized.note
+                                  ? ` → ${t.quantity.normalized.value}${t.quantity.normalized.unit} · ${t.quantity.normalized.note}`
+                                  : ""
+                              }${t.quantity.clarified ? " · 점주 확인 수량" : ""}`
+                            : "원문에 없음"
+                        }
+                      />
+                      <Fact
+                        label="기한"
+                        value={
+                          t.deadline
+                            ? `${t.deadline.raw}${t.deadline.time ? ` → ${t.deadline.time}` : t.deadline.needs_am_pm ? " → 오전/오후 확인 필요" : ""}`
+                            : "—"
+                        }
+                      />
+                      <Fact label="장소" value={t.location ?? "—"} />
+                      <Fact label="소요 시간" value={t.duration_ko ?? "—"} />
+                      <Fact label="확인 메모" value={t.note_ko ?? "—"} />
+                    </div>
+                    <div className="mt-2 text-[0.78rem] text-muted">
+                      원문 구절: “{t.source_clause}”
+                    </div>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      {/* Translations & verification */}
+      <section className="card p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-extrabold text-[1.05rem]">모국어 번역 · 역번역 검증</h3>
+          {task.verification && (
+            <div className="flex gap-1.5">
+              <span
+                className={`chip border ${
+                  task.verification.vi.ok
+                    ? "bg-brand-soft text-brand-dark border-[#a9d6bd]"
+                    : "bg-danger-soft text-danger border-[#f3b9b3]"
+                }`}
+              >
+                VI 검증 {task.verification.vi.ok ? "통과 ✅" : "실패 ✗"} · {task.verification.vi.checked.length}개 대조
+              </span>
+              <span
+                className={`chip border ${
+                  task.verification.zh.ok
+                    ? "bg-brand-soft text-brand-dark border-[#a9d6bd]"
+                    : "bg-danger-soft text-danger border-[#f3b9b3]"
+                }`}
+              >
+                ZH 검증 {task.verification.zh.ok ? "통과 ✅" : "실패 ✗"} · {task.verification.zh.checked.length}개 대조
+              </span>
+            </div>
+          )}
+        </div>
+        {!task.translations ? (
+          <p className="mt-2 text-sm text-muted">
+            모호성 확인과 안전 검증을 통과하면 번역·역번역 검증·되읽기 질문이 자동으로 생성됩니다. (현재는 차단 상태)
+          </p>
+        ) : (
+          <div className="mt-3 grid md:grid-cols-2 gap-3">
+            {(["vi", "zh"] as const).map((lang) => {
+              const tr = task.translations![lang];
+              const vr = task.verification?.[lang];
+              return (
+                <div key={lang} className="rounded-xl border border-line bg-[#faf8f2] p-3.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-extrabold text-sm">{lang === "vi" ? "Tiếng Việt · 베트남어" : "简体中文 · 중국어"}</span>
+                    <span className="chip bg-white border border-line text-muted">
+                      {lang === "vi" ? "텍스트 전용 (Polly 미지원)" : "듣기 지원 (Polly cmn-CN)"}
+                    </span>
+                  </div>
+                  <div className="mt-2 text-xs text-muted">{tr.headline}</div>
+                  <ol className="mt-1.5 space-y-1.5">
+                    {tr.steps.map((st, i) => (
+                      <li key={st.task_id} className="text-[0.86rem] leading-snug">
+                        <b>{i + 1}. {st.title}</b>
+                        <div className="text-muted text-[0.78rem]">
+                          {[st.quantity_text, st.deadline_text, st.duration_text, st.location_text, st.note_text]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </div>
+                        <div className="text-[0.72rem] text-muted">KO: {st.source_ko}</div>
+                      </li>
+                    ))}
+                  </ol>
+                  {tr.safety.map((sf) => (
+                    <div key={sf.id} className="mt-1.5 text-[0.8rem] font-bold text-danger">
+                      ⚠ {sf.badge}: {sf.text}
+                    </div>
+                  ))}
+                  {vr && !vr.ok && (
+                    <div className="mt-2 text-[0.78rem] text-danger font-bold">검증 실패: {vr.issues.join(", ")}</div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Send / progress */}
+      <section className="card p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-extrabold text-[1.05rem]">발송 · 진행 상황</h3>
+            <p className="text-sm text-muted mt-0.5">
+              {task.status === "needs_clarification" && "확인 질문과 안전 확인을 마쳐야 발송 버튼이 열립니다."}
+              {task.status === "blocked" && "안전 검증 실패로 차단된 지시는 발송할 수 없습니다."}
+              {task.status === "ready" && "모든 게이트를 통과했습니다. 발송 버튼을 누르세요."}
+              {task.status === "sent" && "발송됨 — 근로자 화면에서 되읽기 확인을 기다리는 중입니다."}
+              {task.status === "understood" && "근로자가 되읽기 이해 확인을 통과했습니다. 체크 완료를 기다립니다."}
+              {task.status === "completed" && "모든 체크리스트가 완료되었습니다."}
+            </p>
+          </div>
+          {!sent ? (
+            <button
+              type="button"
+              className="btn btn-primary text-base px-6"
+              disabled={!task.gate.can_send || props.busy === "send"}
+              onClick={() => props.sendTask()}
+            >
+              {props.busy === "send" ? "발송 중…" : "근로자에게 발송하기 →"}
+            </button>
+          ) : (
+            <span className={`chip text-base px-4 py-2 ${statusChipClass(task.status)}`}>{STATUS_LABEL[task.status]}</span>
+          )}
+        </div>
+
+        {sent && (
+          <div className="mt-4 grid sm:grid-cols-2 gap-3">
+            <div className="rounded-xl border border-line bg-[#faf8f2] p-3.5">
+              <div className="text-xs font-bold text-muted">발송 시각</div>
+              <div className="font-extrabold">{fmtTime(task.sent_at)}</div>
+              <div className="text-xs font-bold text-muted mt-3">체크리스트 진행</div>
+              <div className="font-extrabold">
+                {doneCount}/{s.tasks.length} 완료
+              </div>
+              <div className="mt-1.5 h-2 rounded-full bg-[#e7e2d6] overflow-hidden">
+                <div
+                  className="h-full bg-brand transition-all"
+                  style={{ width: `${s.tasks.length ? (doneCount / s.tasks.length) * 100 : 0}%` }}
+                />
+              </div>
+              <div className="text-xs font-bold text-muted mt-3">이해 확인</div>
+              <div className={`font-extrabold ${task.confirmations.some((c) => c.passed) ? "text-brand" : "text-warn"}`}>
+                {task.confirmations.some((c) => c.passed) ? `이해 확인됨 ✅ (${fmtTime(task.understood_at)})` : "아직 되읽기 전"}
+              </div>
+            </div>
+            <div className="rounded-xl border border-line bg-white p-3.5">
+              <div className="text-xs font-bold text-muted mb-1.5">되읽기 확인 기록</div>
+              {task.confirmations.length === 0 ? (
+                <p className="text-sm text-muted">아직 근로자의 되읽기 시도가 없습니다.</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {task.confirmations.map((c) => (
+                    <li key={c.id} className="text-[0.85rem] flex items-start gap-2">
+                      <span className="mt-0.5">{c.passed ? "✅" : "❌"}</span>
+                      <span>
+                        <b>{c.member_name}</b> · {c.lang.toUpperCase()} · {c.attempt}차 시도 ·{" "}
+                        {c.passed ? "통과" : `오답 ${c.wrong_count}개 감지 → 더 쉬운 말로 재설명`}
+                        <span className="text-muted text-xs ml-1">{fmtTime(c.created_at)}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Questions from workers */}
+      {sent && (
+        <section className="card p-5 sm:p-6">
+          <div className="flex items-center gap-2">
+            <QuestionIcon className="w-5 h-5 text-brand" />
+            <h3 className="font-extrabold text-[1.05rem]">근로자 질문 (한국어 번역)</h3>
+            <span className="chip bg-white border border-line text-muted">{task.questions.length}개</span>
+          </div>
+          {task.questions.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">아직 도착한 질문이 없습니다. 근로자 화면에서 질문하면 여기에 한국어로 표시됩니다.</p>
+          ) : (
+            <ul className="mt-3 space-y-3">
+              {task.questions.map((q) => (
+                <li key={q.id} className="rounded-xl border border-line bg-white p-3.5">
+                  <div className="flex items-center gap-2 text-xs text-muted">
+                    <span className="chip bg-[#eef0f4] text-[#3d4a5c] border border-[#cfd6e0]">{q.lang === "vi" ? "Tiếng Việt" : "中文"}</span>
+                    <span>{q.member_name}</span>
+                    <span>{fmtTime(q.created_at)}</span>
+                    <span className={`chip ml-auto ${q.status === "answered" ? "bg-brand-soft text-brand-dark" : "bg-warn-soft text-warn"}`}>
+                      {q.status === "answered" ? "답변 완료" : "답변 대기"}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 text-[0.85rem] text-muted">원문: “{q.text_orig}”</div>
+                  <div className="mt-1 text-[1.02rem] font-extrabold">→ {q.text_ko}</div>
+                  {q.status === "answered" ? (
+                    <div className="mt-2 rounded-lg bg-brand-soft border border-[#a9d6bd] p-2.5 text-[0.88rem]">
+                      <div className="font-bold text-brand-dark">내 답변: {q.answer_ko}</div>
+                      <div className="text-[0.8rem] text-muted mt-0.5">근로자 화면 표시: “{q.answer_translated}”</div>
+                    </div>
+                  ) : (
+                    <div className="mt-2">
+                      <div className="flex flex-wrap gap-1.5">
+                        {props.quickAnswers.map((qa) => (
+                          <button
+                            key={qa}
+                            type="button"
+                            className="btn btn-ghost text-[0.8rem] min-h-[38px] py-1 px-2.5"
+                            onClick={() => {
+                              props.setAnswerDrafts((p) => ({ ...p, [q.id]: qa }));
+                            }}
+                          >
+                            {qa}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="mt-2 flex gap-2">
+                        <input
+                          className="input"
+                          placeholder="한국어로 답변 입력"
+                          value={props.answerDrafts[q.id] ?? ""}
+                          onChange={(e) => props.setAnswerDrafts((p) => ({ ...p, [q.id]: e.target.value }))}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") props.submitAnswer(q.id);
+                          }}
+                          aria-label="질문 답변"
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-primary shrink-0"
+                          disabled={props.busy === `answer:${q.id}`}
+                          onClick={() => props.submitAnswer(q.id)}
+                        >
+                          답변 보내기
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {/* Audit */}
+      <details className="card p-4 text-sm">
+        <summary className="font-bold cursor-pointer select-none">감사 로그 (audit) · {task.audit.length}건</summary>
+        <ul className="mt-2 space-y-1 text-[0.8rem] text-muted mono">
+          {[...task.audit].reverse().map((a, i) => (
+            <li key={i}>
+              {fmtTime(a.at)} · {a.event}
+              {a.detail ? ` — ${a.detail}` : ""}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </div>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex gap-2">
+      <span className="shrink-0 w-[4.2rem] text-muted text-[0.78rem] font-bold pt-0.5">{label}</span>
+      <span className="font-semibold break-keep">{value}</span>
+    </div>
+  );
+}

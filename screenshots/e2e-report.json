@@ -1,0 +1,146 @@
+{
+  "base": "http://127.0.0.1:49485",
+  "screenshots": [
+    "01-home-desktop-1440.png",
+    "02-manager-clarify-blocked-desktop-1440.png",
+    "03-manager-safety-conflict-blocked-desktop-1440.png",
+    "04-demo-idle-desktop-1440.png",
+    "05-demo-step1-clarify-blocked-desktop-1440.png",
+    "06-demo-step2-vi-checklist-quiz-desktop-1440.png",
+    "07-demo-step3-wrong-detected-desktop-1440.png",
+    "08-demo-step4-understood-desktop-1440.png",
+    "09-demo-step5-question-ko-desktop-1440.png",
+    "10-demo-step6-answer-sent-desktop-1440.png",
+    "11-demo-step7-done-desktop-1440.png",
+    "12-demo-guard-hallucination-blocked-desktop-1440.png",
+    "13-demo-guard-clean-passed-desktop-1440.png",
+    "14-manager-understood-after-demo-desktop-1440.png",
+    "15-manager-ready-to-send-desktop-1440.png",
+    "16-worker-vi-s1-checklist-mobile-390.png",
+    "17-worker-vi-readback-wrong-mobile-390.png",
+    "18-worker-vi-readback-passed-mobile-390.png",
+    "19-worker-vi-all-done-mobile-390.png",
+    "20-worker-zh-checklist-mobile-390.png",
+    "21-worker-zh-listen-mobile-390.png",
+    "22-worker-vi-question-asked-mobile-390.png",
+    "23-manager-question-translated-desktop-1440.png",
+    "24-manager-answer-sent-desktop-1440.png",
+    "25-worker-vi-answer-received-mobile-390.png",
+    "30-home-mobile-390.png",
+    "31-manager-clarify-blocked-mobile-390.png",
+    "32-demo-step1-clarify-mobile-390.png",
+    "33-demo-step3-wrong-detected-mobile-390.png",
+    "34-demo-step4-understood-mobile-390.png",
+    "35-worker-vi-checklist-mobile-390.png",
+    "36-manager-safety-conflict-blocked-mobile-390.png"
+  ],
+  "checks": [
+    {
+      "name": "reset 200",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "S2 shows unit ambiguity question",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "S2 shows time ambiguity question",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "S2 shows allergy safety item",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "S2 send blocked before clarification (409)",
+      "ok": true,
+      "detail": "http 409"
+    },
+    {
+      "name": "S3 send blocked by safety conflict (409)",
+      "ok": true,
+      "detail": "http 409"
+    },
+    {
+      "name": "S3 remains blocked after safety ack (409)",
+      "ok": true,
+      "detail": "http 409"
+    },
+    {
+      "name": "wrong answer detected within 15 seconds",
+      "ok": true,
+      "detail": "⏱ 오답 감지 0.8초"
+    },
+    {
+      "name": "manager sees 2 read-back attempts (wrong then pass)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "S1 vague clarification accepted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "S1 safety ack accepted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "S1 shows translated safety (fire/hygiene) in both languages",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "S1 send accepted after gate passes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "S1 completes after readback pass + all checks",
+      "ok": true,
+      "detail": "completed"
+    },
+    {
+      "name": "zh listen gives Polly/Web Speech/fallback notice",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "home mobile has no horizontal overflow",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "manager mobile has no horizontal overflow",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "mobile: wrong answer detected within 15s",
+      "ok": true,
+      "detail": "⏱ 오답 감지 0.4초"
+    },
+    {
+      "name": "demo mobile has no horizontal overflow",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "worker mobile has no horizontal overflow",
+      "ok": true,
+      "detail": "overflow=0px"
+    }
+  ],
+  "timer": {
+    "text": "⏱ 오답 감지 0.8초",
+    "seconds": 0.8,
+    "mobile_text": "⏱ 오답 감지 0.4초",
+    "mobile_seconds": 0.4
+  },
+  "ok": true
+}

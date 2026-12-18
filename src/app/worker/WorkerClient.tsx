@@ -1,0 +1,600 @@
+"use client";
+
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { AppShell } from "@/components/AppShell";
+import { CheckIcon, SpeakerIcon, WarningIcon } from "@/components/Icons";
+import {
+  apiGet,
+  apiSend,
+  statusChipClass,
+  STATUS_LABEL,
+  type StateResponse,
+} from "@/lib/client";
+import { DEMO_SCENARIOS } from "@/lib/demo-data";
+import { DEMO_WORKERS, QUICK_QUESTIONS, UI_TEXT } from "@/lib/lexicon";
+import type { ReadbackQuestion, TaskRecord, WorkerLang } from "@/lib/schema";
+
+interface ReadbackResult {
+  passed: boolean;
+  wrong_count: number;
+  attempt: number;
+  corrections: { question_id: string; prompt: string; explain: string; explain_ko: string; correct_label: string }[];
+}
+
+export default function WorkerPage() {
+  return (
+    <Suspense fallback={<AppShell active="worker"><div className="mx-auto max-w-[760px] px-4 py-10 text-muted">…</div></AppShell>}>
+      <WorkerInner />
+    </Suspense>
+  );
+}
+
+function WorkerInner() {
+  const params = useSearchParams();
+  const paramTask = params.get("task");
+  const paramLang = params.get("lang");
+
+  const [data, setData] = useState<StateResponse | null>(null);
+  const [lang, setLang] = useState<WorkerLang>(paramLang === "zh" ? "zh" : "vi");
+  const [selectedId, setSelectedId] = useState<string | null>(paramTask);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [selections, setSelections] = useState<Record<string, string>>({});
+  const [quizResult, setQuizResult] = useState<ReadbackResult | null>(null);
+  const [askText, setAskText] = useState("");
+  const [speechNotice, setSpeechNotice] = useState<string | null>(null);
+
+  const load = useCallback(async (selectId?: string | null) => {
+    const res = await apiGet<StateResponse>("/api/state");
+    if (res.ok && res.state) {
+      setData(res);
+      if (selectId) setSelectedId(selectId);
+    } else {
+      setError(res.error ?? "failed to load state");
+    }
+  }, []);
+
+  useEffect(() => {
+    void load(paramTask);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const t = UI_TEXT[lang];
+
+  const dispatched = useMemo(
+    () => (data?.state.tasks ?? []).filter((x) => ["sent", "understood", "completed"].includes(x.status)),
+    [data],
+  );
+
+  const task: TaskRecord | null = useMemo(() => {
+    if (!data) return null;
+    return dispatched.find((x) => x.id === selectedId) ?? dispatched[0] ?? null;
+  }, [data, dispatched, selectedId]);
+
+  // Reset quiz UI when task or language changes
+  useEffect(() => {
+    setSelections({});
+    setQuizResult(null);
+    setSpeechNotice(null);
+  }, [task?.id, lang]);
+
+  const scenario = useMemo(
+    () => DEMO_SCENARIOS.find((s) => s.key === task?.scenario_key) ?? null,
+    [task],
+  );
+
+  function replaceTask(updated: TaskRecord) {
+    setData((prev) =>
+      prev
+        ? { ...prev, state: { ...prev.state, tasks: prev.state.tasks.map((x) => (x.id === updated.id ? updated : x)) } }
+        : prev,
+    );
+  }
+
+  async function toggleCheck(taskItemId: string, done: boolean) {
+    if (!task || busy) return;
+    setBusy(`check:${taskItemId}`);
+    setError(null);
+    const res = await apiSend<{ task: TaskRecord }>(`/api/tasks/${task.id}/check`, "POST", {
+      task_item_id: taskItemId,
+      done,
+    });
+    setBusy(null);
+    if (res.ok && res.task) replaceTask(res.task);
+    else setError(res.error ?? "failed to save");
+  }
+
+  async function submitReadback() {
+    if (!task || !task.readback) return;
+    const qs = task.readback[lang];
+    if (!qs.every((q) => selections[q.id])) {
+      setError(lang === "vi" ? "Hãy trả lời tất cả các câu hỏi." : "请回答所有问题。");
+      return;
+    }
+    setBusy("readback");
+    setError(null);
+    const res = await apiSend<{ task: TaskRecord; result: ReadbackResult }>(`/api/tasks/${task.id}/readback`, "POST", {
+      lang,
+      answers: qs.map((q) => ({ question_id: q.id, option_id: selections[q.id] })),
+      member_name: DEMO_WORKERS[lang],
+    });
+    setBusy(null);
+    if (res.ok && res.task && res.result) {
+      replaceTask(res.task);
+      setQuizResult(res.result);
+    } else {
+      setError(res.error ?? "failed to submit");
+    }
+  }
+
+  function retryReadback() {
+    setQuizResult(null);
+    setSelections({});
+    setError(null);
+  }
+
+  async function sendQuestion(textToSend?: string) {
+    if (!task) return;
+    const value = (textToSend ?? askText).trim();
+    if (!value) return;
+    setBusy("ask");
+    setError(null);
+    const res = await apiSend<{ task: TaskRecord }>(`/api/tasks/${task.id}/questions`, "POST", {
+      lang,
+      text_orig: value,
+      member_name: DEMO_WORKERS[lang],
+    });
+    setBusy(null);
+    if (res.ok && res.task) {
+      replaceTask(res.task);
+      setAskText("");
+    } else setError(res.error ?? "failed to send question");
+  }
+
+  async function listen() {
+    if (!task?.translations) return;
+    setSpeechNotice(null);
+    const tr = task.translations.zh;
+    const script = [
+      ...tr.safety.map((s) => `${s.badge}: ${s.text}`),
+      ...tr.steps.map(
+        (st, i) =>
+          `${i + 1}. ${[st.title, st.quantity_text, st.deadline_text, st.location_text, st.note_text].filter(Boolean).join(", ")}`,
+      ),
+    ].join("\n");
+
+    const res = await apiSend<{ audio_base64?: string; content_type?: string }>("/api/speech/polly", "POST", {
+      text: script,
+      lang: "zh",
+    });
+    if (res.ok && res.audio_base64) {
+      try {
+        const audio = new Audio(`data:${res.content_type ?? "audio/mpeg"};base64,${res.audio_base64}`);
+        await audio.play();
+        setSpeechNotice("Amazon Polly (cmn-CN) 재생 중");
+        return;
+      } catch {
+        /* fall through to Web Speech */
+      }
+    }
+    const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
+    if (synth) {
+      const voices = synth.getVoices();
+      const zhVoice = voices.find((v) => /zh|cmn|chinese/i.test(`${v.lang} ${v.name}`));
+      if (voices.length === 0 || zhVoice) {
+        const u = new SpeechSynthesisUtterance(script);
+        u.lang = "zh-CN";
+        if (zhVoice) u.voice = zhVoice;
+        u.rate = 0.95;
+        synth.cancel();
+        synth.speak(u);
+        setSpeechNotice(zhVoice ? "Web Speech (zh-CN) 재생 중" : "Web Speech (zh-CN) 요청 — 이 기기의 음성 지원에 따라 재생됩니다");
+        return;
+      }
+    }
+    setSpeechNotice(t.listenFallback);
+  }
+
+  return (
+    <AppShell active="worker">
+      <div className="mx-auto max-w-[820px] px-4 sm:px-6 py-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="section-eyebrow">근로자 화면 · Worker</div>
+            <h1 className="text-[1.5rem] font-extrabold tracking-tight">KitchenBridge</h1>
+          </div>
+          <div className="flex items-center gap-1.5 rounded-full bg-white border border-line p-1" role="group" aria-label="Language">
+            <button
+              type="button"
+              aria-pressed={lang === "vi"}
+              className={`min-h-[44px] px-5 rounded-full font-extrabold text-[0.95rem] ${
+                lang === "vi" ? "bg-[#1b1a17] text-white" : "text-ink"
+              }`}
+              onClick={() => setLang("vi")}
+            >
+              Tiếng Việt
+            </button>
+            <button
+              type="button"
+              aria-pressed={lang === "zh"}
+              className={`min-h-[44px] px-5 rounded-full font-extrabold text-[0.95rem] ${
+                lang === "zh" ? "bg-[#1b1a17] text-white" : "text-ink"
+              }`}
+              onClick={() => setLang("zh")}
+            >
+              中文
+            </button>
+          </div>
+        </div>
+
+        {error && (
+          <div className="mt-3 rounded-xl border border-[#f3b9b3] bg-danger-soft text-danger px-4 py-3 text-sm font-semibold" role="alert">
+            {error}
+          </div>
+        )}
+
+        {dispatched.length > 1 && (
+          <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
+            {dispatched.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => setSelectedId(d.id)}
+                className={`shrink-0 chip border cursor-pointer px-3 py-1.5 text-[0.8rem] ${
+                  task?.id === d.id ? "bg-[#1b1a17] text-white border-[#1b1a17]" : "bg-white border-line text-ink"
+                }`}
+              >
+                {d.scenario_title ?? d.source_text.slice(0, 24)}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {!task ? (
+          <div className="mt-6 card p-8 text-center">
+            <div className="text-2xl mb-2">🍽️</div>
+            <div className="font-extrabold text-lg">
+              {lang === "vi" ? "Chưa có chỉ dẫn nào được gửi." : "还没有收到指令。"}
+            </div>
+            <p className="text-sm text-muted mt-1">
+              {lang === "vi"
+                ? "Bếp trưởng cần gửi chỉ dẫn từ màn hình quản lý trước."
+                : "主厨需要先从管理端发送指令。"}
+            </p>
+            <div className="mt-4 text-xs text-muted">
+              <a href="/manager" className="btn btn-ghost text-sm">
+                주방장 화면으로 이동 (Manager)
+              </a>
+            </div>
+          </div>
+        ) : (
+          <WorkerTask
+            task={task}
+            lang={lang}
+            t={t}
+            scenarioKey={scenario?.key ?? null}
+            busy={busy}
+            selections={selections}
+            setSelections={setSelections}
+            quizResult={quizResult}
+            submitReadback={submitReadback}
+            retryReadback={retryReadback}
+            toggleCheck={toggleCheck}
+            listen={listen}
+            speechNotice={speechNotice}
+            askText={askText}
+            setAskText={setAskText}
+            sendQuestion={sendQuestion}
+          />
+        )}
+      </div>
+    </AppShell>
+  );
+}
+
+function WorkerTask(props: {
+  task: TaskRecord;
+  lang: WorkerLang;
+  t: Record<string, string>;
+  scenarioKey: string | null;
+  busy: string | null;
+  selections: Record<string, string>;
+  setSelections: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  quizResult: ReadbackResult | null;
+  submitReadback: () => void;
+  retryReadback: () => void;
+  toggleCheck: (taskItemId: string, done: boolean) => void;
+  listen: () => void;
+  speechNotice: string | null;
+  askText: string;
+  setAskText: React.Dispatch<React.SetStateAction<string>>;
+  sendQuestion: (text?: string) => void;
+}) {
+  const { task, lang, t } = props;
+  const quizResult = props.quizResult;
+  const tr = task.translations?.[lang] ?? null;
+  const qs: ReadbackQuestion[] = task.readback?.[lang] ?? [];
+  const passedAny = task.confirmations.some((c) => c.passed);
+  const doneCount = task.structured.tasks.filter((x) => task.checks[x.id]).length;
+  const allDone = task.structured.tasks.length > 0 && doneCount === task.structured.tasks.length;
+  const scenario = DEMO_SCENARIOS.find((s) => s.key === props.scenarioKey);
+  const quickQs = scenario?.quick_questions[lang] ?? QUICK_QUESTIONS[lang];
+  const myQuestions = task.questions.filter((q) => q.lang === lang);
+  const answeredCount = task.questions.filter((q) => q.status === "answered").length;
+
+  if (!tr) {
+    return (
+      <div className="mt-6 card p-6 text-center text-muted">
+        {lang === "vi" ? "Nội dung tiếng Việt chưa sẵn sàng." : "中文内容尚未准备好。"}
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-4 space-y-4">
+      {/* Progress header */}
+      <div className="card p-4 flex items-center gap-3">
+        <div className="flex-1 min-w-0">
+          <div className="text-xs font-bold text-muted">{t.headline}</div>
+          <div className="font-extrabold text-[1.05rem] truncate">{task.scenario_title ?? tr.headline}</div>
+        </div>
+        <div className="text-right shrink-0">
+          <div className="text-xs text-muted">{t.progress}</div>
+          <div className="font-extrabold text-lg">
+            {doneCount}/{task.structured.tasks.length}
+          </div>
+        </div>
+        <span className={`chip ${statusChipClass(task.status)} hidden sm:inline-flex`}>{STATUS_LABEL[task.status]}</span>
+      </div>
+
+      {/* Safety banners */}
+      {tr.safety.map((s) => (
+        <div key={s.id} className="rounded-2xl border-2 border-[#e59a93] bg-danger-soft p-4 fade-up">
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 w-10 h-10 rounded-full bg-danger text-white grid place-items-center shrink-0">
+              <WarningIcon className="w-6 h-6" />
+            </span>
+            <div className="min-w-0">
+              <div className="inline-flex chip bg-danger text-white text-[0.78rem] tracking-wide">{s.badge}</div>
+              <div className="mt-1.5 text-[1.1rem] font-extrabold text-[#7c1a11] leading-snug">{s.text}</div>
+              <div className="mt-1 text-xs text-muted">
+                {t.originalKo}: “{s.source_ko}”
+              </div>
+            </div>
+          </div>
+        </div>
+      ))}
+
+      {/* Listen / text-only */}
+      {lang === "zh" ? (
+        <div className="card p-3.5 flex flex-wrap items-center gap-3">
+          <button type="button" className="btn btn-primary" onClick={props.listen}>
+            <SpeakerIcon className="w-5 h-5" /> {t.listen}
+          </button>
+          <span className="text-xs text-muted">{tr.speaker_note}</span>
+          {props.speechNotice && (
+            <div className="w-full text-[0.82rem] font-semibold text-info bg-info-soft border border-[#bad0ee] rounded-lg px-3 py-2">
+              {props.speechNotice}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="rounded-xl border border-line bg-white px-3.5 py-2.5 text-[0.82rem] text-muted flex items-center gap-2">
+          <span aria-hidden="true">🔤</span> {t.textOnly}
+        </div>
+      )}
+
+      {/* Checklist */}
+      <section>
+        <h2 className="text-sm font-extrabold text-muted mb-2 px-1">{t.checklist}</h2>
+        <div className="space-y-2.5">
+          {tr.steps.map((st, i) => {
+            const done = task.checks[st.task_id] === true;
+            return (
+              <button
+                key={st.task_id}
+                type="button"
+                className="check-row"
+                data-done={done}
+                aria-pressed={done}
+                disabled={props.busy === `check:${st.task_id}`}
+                onClick={() => props.toggleCheck(st.task_id, !done)}
+              >
+                <span className="check-box" aria-hidden="true">
+                  {done && <CheckIcon className="w-5 h-5" />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className={`block text-[1.15rem] font-extrabold leading-snug ${done ? "line-through opacity-60" : ""}`}>
+                    {i + 1}. {st.title}
+                  </span>
+                  <span className="mt-1 flex flex-wrap gap-1.5">
+                    {st.quantity_text && (
+                      <span className="chip bg-[#eaf1fb] text-[#1d4f91] border border-[#bad0ee] text-[0.82rem]">
+                        {st.quantity_text}
+                      </span>
+                    )}
+                    {st.deadline_text && (
+                      <span className="chip bg-warn-soft text-warn border border-[#f0d5a6] text-[0.82rem]">{st.deadline_text}</span>
+                    )}
+                    {st.duration_text && (
+                      <span className="chip bg-white text-ink border border-line text-[0.82rem]">{st.duration_text}</span>
+                    )}
+                    {st.location_text && (
+                      <span className="chip bg-brand-soft text-brand-dark border border-[#a9d6bd] text-[0.82rem]">
+                        {st.location_text}
+                      </span>
+                    )}
+                  </span>
+                  {st.note_text && <span className="mt-1.5 block text-[0.95rem] font-semibold text-ink">→ {st.note_text}</span>}
+                  <span className="mt-1.5 block text-[0.78rem] text-muted">
+                    {t.originalKo}: {st.source_ko}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {allDone && (
+          <div className="mt-2.5 rounded-xl bg-brand text-white px-4 py-3 font-extrabold text-center fade-up">{t.allDone}</div>
+        )}
+      </section>
+
+      {/* Read-back */}
+      <section className="card p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-extrabold text-[1.1rem]">{t.readbackTitle}</h2>
+          {passedAny && (
+            <span className="chip bg-brand text-white text-[0.85rem] px-3 py-1.5">✅ {t.passed}</span>
+          )}
+        </div>
+
+        {passedAny ? (
+          <p className="mt-2 text-[0.92rem] text-brand-dark font-semibold">
+            {lang === "vi"
+              ? "Bạn đã trả lời đúng các câu hỏi xác nhận hiểu. Bếp trưởng thấy trạng thái “Đã xác nhận hiểu ✅”."
+              : "您已答对所有理解确认问题。主厨端显示“已确认理解 ✅”。"}
+          </p>
+        ) : (
+          <>
+            <p className="mt-1 text-sm text-muted">{t.readbackHint}</p>
+
+            {quizResult && !quizResult.passed && (
+              <div className="mt-3 rounded-xl border-2 border-[#e59a93] bg-danger-soft p-3.5 fade-up">
+                <div className="font-extrabold text-danger text-[1.05rem]">⚠ {t.wrongTitle}</div>
+                <ul className="mt-2 space-y-2">
+                  {quizResult.corrections.map((c) => (
+                    <li key={c.question_id} className="rounded-lg bg-white border border-[#f3b9b3] p-3">
+                      <div className="text-[0.82rem] text-muted">{c.prompt}</div>
+                      <div className="mt-0.5 text-[1rem] font-extrabold leading-snug">{c.explain}</div>
+                      <div className="mt-1 text-[0.82rem] font-bold text-brand-dark">
+                        {lang === "vi" ? "Đáp án đúng" : "正确答案"}: {c.correct_label}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-2 text-xs text-muted">KO: {quizResult.corrections.map((c) => c.explain_ko).join(" / ")}</div>
+                <button type="button" className="btn btn-dark mt-3 w-full" onClick={props.retryReadback}>
+                  ↻ {t.retry}
+                </button>
+              </div>
+            )}
+
+            {(!quizResult || !quizResult.passed) && (
+              <div className={quizResult && !quizResult.passed ? "mt-4 opacity-95" : "mt-3"}>
+                <ol className="space-y-3.5">
+                  {qs.map((q, qi) => (
+                    <li key={q.id}>
+                      <div className="font-extrabold text-[1.02rem] leading-snug">
+                        {qi + 1}. {q.prompt}
+                        {q.is_safety && <span className="ml-2 chip bg-danger text-white">⚠</span>}
+                      </div>
+                      <div className="mt-1 text-[0.72rem] text-muted">KO: {q.prompt_ko}</div>
+                      <div className="mt-2 grid gap-1.5">
+                        {q.options.map((o) => {
+                          const selected = props.selections[q.id] === o.id;
+                          const wrongMark =
+                            quizResult && !quizResult.passed
+                              ? quizResult.corrections.some((c) => c.question_id === q.id)
+                                ? selected
+                                  ? "wrong"
+                                  : o.id === q.correct
+                                    ? "correct"
+                                    : undefined
+                                : selected
+                                  ? "correct"
+                                  : undefined
+                              : undefined;
+                          return (
+                            <button
+                              key={o.id}
+                              type="button"
+                              className="quiz-opt"
+                              data-selected={selected && !wrongMark}
+                              data-state={wrongMark}
+                              aria-pressed={selected}
+                              onClick={() => props.setSelections((p) => ({ ...p, [q.id]: o.id }))}
+                            >
+                              <span className="w-6 h-6 rounded-full border-2 border-[#b9b2a2] grid place-items-center shrink-0 text-xs font-extrabold">
+                                {selected ? "●" : ""}
+                              </span>
+                              <span>{o.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+                {(!quizResult || !quizResult.passed) && (
+                  <button type="button" className="btn btn-primary w-full mt-4 text-base" onClick={props.submitReadback} disabled={props.busy === "readback"}>
+                    {props.busy === "readback" ? "…" : t.submit}
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      {/* Ask the manager */}
+      <section className="card p-4 sm:p-5">
+        <h2 className="font-extrabold text-[1.1rem]">{t.askTitle}</h2>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {quickQs.map((qq) => (
+            <button
+              key={qq}
+              type="button"
+              className="btn btn-ghost text-[0.82rem] min-h-[40px] py-1.5 px-3"
+              disabled={props.busy === "ask"}
+              onClick={() => props.sendQuestion(qq)}
+            >
+              {qq}
+            </button>
+          ))}
+        </div>
+        <div className="mt-2 flex gap-2">
+          <input
+            className="input"
+            placeholder={t.askPlaceholder}
+            value={props.askText}
+            onChange={(e) => props.setAskText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") props.sendQuestion();
+            }}
+            aria-label={t.askTitle}
+          />
+          <button type="button" className="btn btn-dark shrink-0" disabled={props.busy === "ask"} onClick={() => props.sendQuestion()}>
+            {t.askSend}
+          </button>
+        </div>
+
+        {myQuestions.length > 0 && (
+          <ul className="mt-3 space-y-2">
+            {myQuestions.map((q) => (
+              <li key={q.id} className="rounded-xl border border-line bg-[#faf8f2] p-3">
+                <div className="text-[0.92rem] font-bold">🙋 {q.text_orig}</div>
+                {q.status === "answered" ? (
+                  <div className="mt-2 rounded-lg bg-brand-soft border border-[#a9d6bd] p-2.5">
+                    <div className="text-[0.72rem] font-bold text-brand-dark">{t.answerFrom}</div>
+                    <div className="text-[1rem] font-extrabold">{q.answer_translated}</div>
+                    <div className="text-[0.72rem] text-muted mt-0.5">KO: {q.answer_ko}</div>
+                  </div>
+                ) : (
+                  <div className="mt-1 text-[0.8rem] text-warn font-bold">
+                    {lang === "vi" ? "Đã gửi — đang chờ bếp trưởng trả lời" : "已发送 — 等待主厨回答"}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {answeredCount > 0 && myQuestions.length === 0 && (
+          <p className="mt-2 text-xs text-muted">
+            {lang === "vi" ? "Câu trả lời sẽ hiện ở đây." : "回答会显示在这里。"}
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}

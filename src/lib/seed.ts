@@ -1,0 +1,68 @@
+import { COMPLETED_SAMPLE, DEMO_SCENARIOS, DEMO_STORE_ID, DEMO_STORE_NAME } from "./demo-data";
+import {
+  ackSafety,
+  createTaskRecord,
+  gradeReadback,
+  nowIso,
+  sendTask,
+  toggleTaskCheck,
+} from "./pipeline";
+import type { AppState } from "./schema";
+
+export function emptyState(resetCount = 0): AppState {
+  return {
+    version: 1,
+    store: { id: DEMO_STORE_ID, name: DEMO_STORE_NAME, demo: true },
+    unit_dict: [],
+    tasks: [],
+    initialized_at: nowIso(),
+    reset_count: resetCount,
+  };
+}
+
+/**
+ * Build the Demo Kitchen state:
+ *  - 3 interactive scenarios (S1 needs vague clarification, S2 needs unit/time
+ *    clarification + allergy, S3 is fail-closed blocked by a safety conflict)
+ *  - 1 pre-completed card (sent → readback passed → all checked → completed)
+ * The unit dictionary starts EMPTY on purpose so the demo shows the
+ * "1박스 = 몇 kg?" clarification and then remembers the owner's answer.
+ */
+export async function buildSeedState(resetCount = 0): Promise<AppState> {
+  const state = emptyState(resetCount);
+
+  for (const sc of DEMO_SCENARIOS) {
+    const rec = await createTaskRecord({
+      sourceText: sc.source,
+      unitDict: state.unit_dict,
+      scenarioKey: sc.key,
+      scenarioTitle: sc.title,
+      parseOptions: sc.parseOptions,
+    });
+    state.tasks.push(rec);
+  }
+
+  // Completed sample: parse → send → worker passes readback → all checks ticked
+  let rec = await createTaskRecord({
+    sourceText: COMPLETED_SAMPLE.source,
+    unitDict: state.unit_dict,
+    scenarioKey: COMPLETED_SAMPLE.key,
+    scenarioTitle: COMPLETED_SAMPLE.title,
+    parseOptions: COMPLETED_SAMPLE.parseOptions,
+  });
+  if (rec.structured.safety.length) rec = ackSafety(rec);
+  if (rec.gate.can_send) {
+    rec = sendTask(rec);
+    const lang = "vi" as const;
+    const qs = rec.readback?.[lang] ?? [];
+    const answers = qs.map((q) => ({ question_id: q.id, option_id: q.correct }));
+    if (answers.length) {
+      const graded = gradeReadback(rec, lang, answers, "Lê Thị B (가상)");
+      rec = graded.record;
+    }
+    for (const t of rec.structured.tasks) rec = toggleTaskCheck(rec, t.id, true);
+  }
+  state.tasks.push(rec);
+
+  return state;
+}

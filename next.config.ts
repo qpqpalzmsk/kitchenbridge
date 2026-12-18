@@ -1,0 +1,31 @@
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  // Keep the AWS SDK clients out of the webpack bundle (loaded with dynamic import at runtime).
+  serverExternalPackages: [
+    "@aws-sdk/client-bedrock-runtime",
+    "@aws-sdk/client-polly",
+    "@aws-sdk/client-transcribe",
+  ],
+  experimental: {
+    cpus: 1,
+    webpackBuildWorker: false,
+    parallelServerBuildTraces: false,
+    webpackMemoryOptimizations: true,
+  },
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
+    ];
+  },
+};
+
+export default nextConfig;

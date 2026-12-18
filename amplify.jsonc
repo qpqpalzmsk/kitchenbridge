@@ -1,0 +1,23 @@
+{
+  // KitchenBridge — AWS Amplify Gen 3 app configuration (committed, read by `aws amplifygen3 create` / `deploy`).
+  // Created from the aws-amplify skill (AWS Agent Toolkit, skill v3) guidance:
+  //   aws agent-toolkit add-skill --skill-name aws-amplify
+  //   aws amplifygen3 create --name kitchenbridge   (with AWS credentials — pending)
+  //   aws amplifygen3 deploy                        (preview) / --env production
+  "name": "kitchenbridge",
+
+  "deploy": {
+    // Next.js 15 adapter: runs the app's own `npm run build` (next build) and writes `.amplify/`.
+    "install": "npm ci",
+    "build": "npx @aws-amplifygen3/adapter-nextjs",
+    "output_directory": ".amplify"
+  },
+
+  "backend": {
+    // Managed PostgreSQL 17 + Auth + Data API (RLS) — schema lives in migrations/*.sql
+    "auth": {
+      "appName": "KitchenBridge",
+      "emailAndPassword": { "enabled": true }
+    }
+  }
+}

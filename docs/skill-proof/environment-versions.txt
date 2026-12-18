@@ -1,0 +1,43 @@
+== date ==
+2026-12-18T11:32:03Z
+== node ==
+v24.24.0
+11.21.3
+== aws ==
+aws-cli/2.44.3 Python/3.14.10 Linux/6.12.118-guest-1.2 exe/x86_64.debian.13
+== amplifygen3 ==
+
+aws: [ERROR]: An error occurred (ParamValidation): 'aws amplifygen3' needs a subcommand.
+
+Valid choices:
+  local           Run and manage the app on a local dev stack, offline, no credentials (init, run, migrations).
+  create          Create the cloud app and its amplify.jsonc (cloud, needs credentials).
+  deploy          Deploy the app frontend and/or backend to the cloud.
+  deployment      Inspect and control cloud deployments.
+  rollback        Roll back a cloud deployment to a previous version.
+  app             Manage the cloud app itself (get, list, edit, delete).
+  integration     Manage backend integrations (S3, DSQL, Bedrock, custom).
+  access-control  Manage app access control and identity-provider config.
+  var             Manage environment variables for the app.
+  env             Manage app environments.
+  domain          Manage custom domains for the app.
+  cache           Purge or revalidate the app CDN cache.
+  backend         Work with a cloud environment's backend (keys, seed).
+  branch          Inspect and delete an environment's backend branches.
+  db              Query, inspect and connect to a cloud backend database.
+  migration       List applied vs. pending cloud backend migrations.
+  network         Manage private network connectivity for the backend.
+  logs            Fetch cloud app and deployment logs.
+  logs-config     Manage logs configuration.
+  templates       Scaffold and validate auth email templates (local files, no credentials).
+  telemetry       Turn anonymous usage data collection on or off.
+== agent-toolkit help ==
+
+aws: [ERROR]: An error occurred (ParamValidation): the following arguments are required: operation
+
+usage: aws [options] <command> <subcommand> [<subcommand> ...] [parameters]
+To see help text, you can run:
+
+  aws help
+  aws <command> help
+  aws <command> <subcommand> help
