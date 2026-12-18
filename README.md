@@ -1,6 +1,6 @@
 # KitchenBridge
 
-![Next.js 15](https://img.shields.io/badge/Next.js-15-000?logo=nextdotjs&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white) ![AWS Amplify Gen 3](https://img.shields.io/badge/AWS%20Amplify-Gen%203-FF9900?logo=awsamplify&logoColor=white) ![Amazon Bedrock](https://img.shields.io/badge/Amazon-Bedrock-232F3E?logo=amazonaws&logoColor=white) ![tests 19/19](https://img.shields.io/badge/tests-19%2F19%20passing-1b6b45) ![E2E 58/58](https://img.shields.io/badge/Playwright%20E2E-58%2F58%20passing-1b6b45) ![License MIT](https://img.shields.io/badge/license-MIT-1b6b45)
+![Next.js 15](https://img.shields.io/badge/Next.js-15-000?logo=nextdotjs&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white) ![AWS Amplify Gen 3](https://img.shields.io/badge/AWS%20Amplify-Gen%203-FF9900?logo=awsamplify&logoColor=white) ![Amazon Bedrock](https://img.shields.io/badge/Amazon-Bedrock-232F3E?logo=amazonaws&logoColor=white) ![tests 19/19](https://img.shields.io/badge/tests-19%2F19%20passing-1b6b45) ![E2E 60/60](https://img.shields.io/badge/Playwright%20E2E-60%2F60%20passing-1b6b45) ![License MIT](https://img.shields.io/badge/license-MIT-1b6b45)
 
 **번역은 전달한다. KitchenBridge는 이해됐는지 확인한다.**
 **Don't just translate. Verify the handoff.**
@@ -117,7 +117,7 @@ confirmation a required, visible step.
 
 | Scenario | Source text (Korean) | What it demonstrates |
 |---|---|---|
-| **A · galbi-thaw** | 뼈구이 5kg 냉동고에서 꺼내서 찬물에 해동하고, 양념 재료는 적당히 넣어서 30분 재워. 그다음 1인분씩 소분해서 냉장고 1층에 넣어 둬. 화기 조심하고 손 씻고. | `적당히` → vague clarification; fire + hygiene safety; 5 kg grounded |
+| **A · galbi-thaw** | 갈비 5kg 냉동고에서 꺼내서 찬물에 해동하고, 양념 재료는 적당히 넣어서 30분 재워. 그다음 1인분씩 소분해서 냉장고 1층에 넣어 둬. 화기 조심하고 손 씻고. | `적당히` → vague clarification; fire + hygiene safety; 5 kg grounded |
 | **B · onion-kimchi** | 양파 두 박스 썰어서 냉장고 2층에 넣고, 김치찌개 한 솥 끓여 놓아라. 6시 전에 끝내고. 오늘 땅콩 알레르기 손님 있으니까 땅콩 들어간 거 절대 내보내면 안 돼. | unit questions (`박스`, `솥`), `6시 전` am/pm question, peanut allergy badge; main 15-second demo |
 | **C · allergy-conflict** | 오늘 새우 알레르기 손님 있으니까 새우 들어간 거 절대 내보내면 안 돼. 점심에 새우 볶음밥 10인분 만들어 놓고, 주방 바닥 좀 닦아 놔. | allergy warning + a task using the allergen → **safety verification fails → sending blocked (fail-closed)** |
 | Completed sample | 김치찌개 10인분 끓여서 냉장고 3층에 넣어 둬. 오후 5시 전까지. | full lifecycle already finished (sent → read-back passed → all checked → completed) |
@@ -301,7 +301,7 @@ inline via the adapter), so AWS builds are unaffected.
 
 ```bash
 npm test                          # tsx scripts/smoke-test.ts  → 19/19 passing
-python3 scripts/e2e_screenshots.py   # Playwright E2E (desktop 1440 + mobile 390, EN default + 한국어 toggle) → 58 checks, 36 screenshots
+python3 scripts/e2e_screenshots.py   # Playwright E2E (desktop 1440 + mobile 390, EN default + 한국어 toggle) → 60 checks, 36 screenshots
 ```
 
 **Smoke test coverage (`scripts/smoke-test.ts`)**
@@ -311,7 +311,8 @@ python3 scripts/e2e_screenshots.py   # Playwright E2E (desktop 1440 + mobile 390
    read-back questions → safety ack required → gate passes → sent.
 3. Wrong read-back detected → simpler re-explanation → retry passes → `understood` → all checks → `completed`.
 4. Worker question vi → Korean → manager answer → vi translation; zh question too.
-5. Scenario A: `적당히` clarification, fire + hygiene safety, `5kg`, duration `30분`.
+5. Scenario A (`갈비` — global K-BBQ menu): `적당히` clarification, fire + hygiene safety, `5kg`, duration `30분`;
+   vi `sườn nướng` / zh `烤排骨` / EN `galbi` translations and the clarified note gloss verified.
 6. Scenario C: safety conflict → `blocked`, `sendTask()` throws `blocked`; stays blocked even after ack.
 7. Grounding guard blocks hallucinated `돼지고기 2kg`, `20분/20:00`, `냉장고 2층`; clean draft passes.
 8. Direct input: missing quantity and `한 바가지` become clarification questions (never invented).

@@ -18,7 +18,7 @@ export const ITEM_LEX: Record<string, Lex> = {
   "새우 볶음밥": { vi: "cơm rang tôm", zh: "虾仁炒饭" },
   볶음밥: { vi: "cơm rang", zh: "炒饭" },
   김치찌개: { vi: "canh kimchi", zh: "泡菜汤" },
-  뼈구이: { vi: "sườn nướng", zh: "烤排骨" },
+  갈비: { vi: "sườn nướng", zh: "烤排骨" },
   돼지고기: { vi: "thịt heo", zh: "猪肉" },
   양파: { vi: "hành tây", zh: "洋葱" },
   땅콩: { vi: "đậu phộng", zh: "花生" },

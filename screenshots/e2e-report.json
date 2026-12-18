@@ -1,5 +1,5 @@
 {
-  "base": "http://127.0.0.1:40019",
+  "base": "http://127.0.0.1:59999",
   "ui_lang": "en",
   "screenshots": [
     "en-01-home-desktop-1440.png",
@@ -71,6 +71,11 @@
       "detail": ""
     },
     {
+      "name": "home scenario A shows Galbi (갈비) in EN, old menu gone",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "home nav is English",
       "ok": true,
       "detail": ""
@@ -78,17 +83,17 @@
     {
       "name": "한국어 toggle switches the UI to Korean",
       "ok": true,
-      "detail": "http://127.0.0.1:40019/?ui=ko"
+      "detail": "http://127.0.0.1:59999/?ui=ko"
     },
     {
       "name": "?ui=ko is reflected in the URL",
       "ok": true,
-      "detail": "http://127.0.0.1:40019/?ui=ko"
+      "detail": "http://127.0.0.1:59999/?ui=ko"
     },
     {
       "name": "EN toggle switches the UI back to English",
       "ok": true,
-      "detail": "http://127.0.0.1:40019/?ui=en"
+      "detail": "http://127.0.0.1:59999/?ui=en"
     },
     {
       "name": "S2 shows English unit ambiguity question",
@@ -148,7 +153,7 @@
     {
       "name": "wrong answer detected within 15 seconds",
       "ok": true,
-      "detail": "⏱ Wrong answer caught 1.2s"
+      "detail": "⏱ Wrong answer caught 1.4s"
     },
     {
       "name": "wrong-answer explanation has an English gloss",
@@ -211,6 +216,11 @@
       "detail": ""
     },
     {
+      "name": "S1 shows Korean 갈비 source/answer (old menu gone) and English gloss",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "S1 shows English safety gloss + unit dict entry",
       "ok": true,
       "detail": ""
@@ -258,7 +268,7 @@
     {
       "name": "checks record who & when (worker_id + at)",
       "ok": true,
-      "detail": "{\"task-1\": {\"worker_id\": \"vi-11f73f7d\", \"at\": \"2026-12-18T13:53:59.925Z\"}, \"task-2\": {\"worker_id\": \"vi-11f73f7d\", \"at\": \"2026-12-18T13:54:00.192Z\"}, \"task-3\": {\"worker_id\": \"vi-11f73f7d\", \"at\": \"2026-"
+      "detail": "{\"task-1\": {\"worker_id\": \"vi-979e4f72\", \"at\": \"2026-12-18T14:22:57.937Z\"}, \"task-2\": {\"worker_id\": \"vi-979e4f72\", \"at\": \"2026-12-18T14:22:58.229Z\"}, \"task-3\": {\"worker_id\": \"vi-979e4f72\", \"at\": \"2026-"
     },
     {
       "name": "vi listen shows device-voice / honest fallback notice (EN)",
@@ -313,7 +323,7 @@
     {
       "name": "?ui=ko query param renders the Korean UI",
       "ok": true,
-      "detail": "http://127.0.0.1:40019/?ui=ko"
+      "detail": "http://127.0.0.1:59999/?ui=ko"
     },
     {
       "name": "home mobile KO has no horizontal overflow",
@@ -328,12 +338,12 @@
     {
       "name": "EN toggle returns to English and persists",
       "ok": true,
-      "detail": "http://127.0.0.1:40019/?ui=en"
+      "detail": "http://127.0.0.1:59999/?ui=en"
     }
   ],
   "timer": {
-    "text": "⏱ Wrong answer caught 1.2s",
-    "seconds": 1.2,
+    "text": "⏱ Wrong answer caught 1.4s",
+    "seconds": 1.4,
     "mobile_text": "⏱ Wrong answer caught 0.4s",
     "mobile_seconds": 0.4
   },

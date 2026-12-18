@@ -440,7 +440,7 @@ function cleanItemText(raw: string): string | null {
   t = t.replace(/^(?:은|는|이|가|을|를)\s*/g, "");
   const stop = new Set(["좀", "잘", "다", "더", "모두", "전부", "각각", "다시", "곧", "빨리", "천천히", "조금", "매우", "아주", "데", "니까", "위해", "해서", "있는데", "있으니까"]);
   const stripParticle = (tok: string): string => {
-    if (Object.prototype.hasOwnProperty.call(ITEM_LEX, tok)) return tok; // 뼈구이, 오이 ... are words, not particles
+    if (Object.prototype.hasOwnProperty.call(ITEM_LEX, tok)) return tok; // 갈비, 오이 ... are words, not particles
     if (tok.length <= 2) return tok;
     if (tok.endsWith("구이")) return tok;
     return tok.replace(/(?:은|는|이|가|을|를|에서|으로|로|에|의)$/, "");

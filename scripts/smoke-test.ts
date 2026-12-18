@@ -185,7 +185,7 @@ async function main() {
     let rec = await createTaskRecord({ sourceText: s1.source, unitDict: [], parseOptions: s1.parseOptions });
     assert.equal(rec.structured.tasks.length, 3, JSON.stringify(rec.structured.tasks.map((t) => t.title_ko)));
     const titles = rec.structured.tasks.map((t) => t.title_ko);
-    assert.ok(titles[0].includes("뼈구이") && titles[0].includes("해동"), titles[0]);
+    assert.ok(titles[0].includes("갈비") && titles[0].includes("해동"), titles[0]);
     assert.equal(rec.structured.tasks[0].quantity?.value, 5);
     assert.equal(rec.structured.tasks[0].quantity?.unit, "kg");
     assert.equal(rec.structured.tasks[1].duration_ko, "30분");
@@ -197,11 +197,15 @@ async function main() {
     const kinds = rec.structured.safety.map((x) => x.kind).sort();
     assert.deepEqual(kinds, ["fire", "hygiene"]);
     assert.equal(rec.gate.can_send, false);
-    const out = await clarifyTask(rec, [], vague!.id, "뼈구이 1kg당 양념 100g");
+    const out = await clarifyTask(rec, [], vague!.id, "갈비 1kg당 양념 100g");
     rec = out.record;
     assert.equal(rec.structured.ambiguities.every((a) => a.resolved), true);
-    assert.ok(rec.structured.tasks.some((t) => (t.note_ko ?? "").includes("뼈구이 1kg당 양념 100g")));
+    assert.ok(rec.structured.tasks.some((t) => (t.note_ko ?? "").includes("갈비 1kg당 양념 100g")));
     assert.ok(rec.translations && rec.verification!.vi.ok && rec.verification!.zh.ok, JSON.stringify(rec.verification?.vi.issues));
+    assert.ok(rec.translations!.vi.steps[0].title.includes("sườn"), rec.translations!.vi.steps[0].title);
+    assert.ok(rec.translations!.zh.steps[0].title.includes("排骨"), rec.translations!.zh.steps[0].title);
+    assert.ok((rec.translations!.vi.steps[1].note_text ?? "").includes("sườn"), rec.translations!.vi.steps[1].note_text ?? "");
+    assert.ok((rec.translations!.zh.steps[1].note_text ?? "").includes("排骨"), rec.translations!.zh.steps[1].note_text ?? "");
     rec = ackSafety(rec);
     assert.equal(rec.gate.can_send, true, rec.gate.reasons.map((r) => r.text).join(" "));
   });
@@ -371,7 +375,7 @@ async function main() {
     const s1 = DEMO_SCENARIOS.find((x) => x.key === "galbi-thaw")!;
     const rec1 = await createTaskRecord({ sourceText: s1.source, unitDict: [], parseOptions: s1.parseOptions });
     const unclear = rec1.structured.ambiguities.find((a) => a.kind === "vague")!;
-    const c1 = ackSafety((await clarifyTask(rec1, [], unclear.id, s1.presets[0]?.answer ?? "뼈구이 1kg당 양념 100g")).record);
+    const c1 = ackSafety((await clarifyTask(rec1, [], unclear.id, s1.presets[0]?.answer ?? "갈비 1kg당 양념 100g")).record);
     const viQ = c1.readback!.vi;
     const safetyQs = viQ.filter((q) => q.is_safety);
     assert.equal(safetyQs.length, 2);

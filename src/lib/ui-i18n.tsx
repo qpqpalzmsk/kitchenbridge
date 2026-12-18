@@ -988,7 +988,7 @@ const EN_ITEM: Record<string, string> = {
   "새우 볶음밥": "shrimp fried rice",
   볶음밥: "fried rice",
   김치찌개: "kimchi stew",
-  뼈구이: "galbi",
+  갈비: "galbi",
   돼지고기: "pork",
   양파: "onion",
   땅콩: "peanut",
@@ -1211,7 +1211,7 @@ export function enDeadlineRaw(raw: string | null | undefined): string {
 export function enNote(note: string | null | undefined): string {
   if (!note) return "";
   const s = note.trim();
-  if (s === "뼈구이 1kg당 양념 100g") return "100 g of seasoning per 1 kg of galbi";
+  if (s === "갈비 1kg당 양념 100g") return "100 g of seasoning per 1 kg of galbi";
   if (s === "1kg당 100g") return "100 g per 1 kg";
   if (s === "1kg당 간장 50ml · 설탕 20g · 마늘 10g") return "per 1 kg: soy sauce 50 ml · sugar 20 g · garlic 10 g";
   let out = enAmount(s);

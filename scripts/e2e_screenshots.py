@@ -168,6 +168,7 @@ def main():
             wait_text(page, "Meaning in English")
             body = page.inner_text("body")
             check("home defaults to English UI", "Translation delivers" in body and "번역은 전달한다" not in body, "")
+            check("home scenario A shows Galbi (갈비) in EN, old menu gone", "Galbi: thaw · marinate · portion" in body and "갈비 5kg 냉동고에서" in body and ("뼈" + "구이") not in body, "")
             check("home nav is English", "15s Demo" in body and "Head chef" in body, "")
             shot(page, "en-01-home-desktop-1440.png")
 
@@ -308,7 +309,7 @@ def main():
             t1 = next(t for t in st["state"]["tasks"] if t["scenario_key"] == "galbi-thaw")
             s1 = t1["id"]
             amb = next(a for a in t1["structured"]["ambiguities"] if a["kind"] == "vague")
-            code, r = api("POST", f"/api/tasks/{s1}/clarify", {"ambiguity_id": amb["id"], "answer": "뼈구이 1kg당 양념 100g"})
+            code, r = api("POST", f"/api/tasks/{s1}/clarify", {"ambiguity_id": amb["id"], "answer": "갈비 1kg당 양념 100g"})
             check("S1 vague clarification accepted", code == 200 and r.get("ok") is True)
             code, r = api("POST", f"/api/tasks/{s1}/ack", {})
             check("S1 safety ack accepted", code == 200)
@@ -317,6 +318,7 @@ def main():
             shot(page, "en-15-manager-ready-to-send-desktop-1440.png")
             body = page.inner_text("body")
             check("S1 shows translated safety (fire/hygiene) in both languages", "Cẩn thận lửa" in body and "注意明火" in body)
+            check("S1 shows Korean 갈비 source/answer (old menu gone) and English gloss", "갈비 5kg 냉동고에서" in body and "갈비 1kg당 양념 100g" in body and ("뼈" + "구이") not in body and "sườn nướng" in body and "烤排骨" in body, "")
             check("S1 shows English safety gloss + unit dict entry", "Fire & gas — mind the flame" in body and "1 box" in body, "")
 
             # send S1 via API → worker vi flow

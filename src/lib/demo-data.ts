@@ -36,11 +36,11 @@ export const DEMO_SCENARIOS: DemoScenario[] = [
   {
     key: "galbi-thaw",
     badge: "시나리오 A",
-    title: "뼈구이 해동 · 염지 · 소분",
+    title: "갈비 해동 · 양념 · 소분",
     subtitle: "‘적당히’ 같은 모호 표현 → 매장 기준 확인이 필요합니다. 화기·위생 안전 항목 포함.",
     expectation: "확인 필요(발송 차단) → 기준 입력 → 안전 확인 → 발송",
     source:
-      "뼈구이 5kg 냉동고에서 꺼내서 찬물에 해동하고, 양념 재료는 적당히 넣어서 30분 재워. 그다음 1인분씩 소분해서 냉장고 1층에 넣어 둬. 화기 조심하고 손 씻고.",
+      "갈비 5kg 냉동고에서 꺼내서 찬물에 해동하고, 양념 재료는 적당히 넣어서 30분 재워. 그다음 1인분씩 소분해서 냉장고 1층에 넣어 둬. 화기 조심하고 손 씻고.",
     en: {
       badge: "Scenario A",
       title: "Galbi: thaw · marinate · portion",
@@ -51,9 +51,9 @@ export const DEMO_SCENARIOS: DemoScenario[] = [
     },
     accent: "amber",
     parseOptions: {
-      vagueSuggestions: ["뼈구이 1kg당 양념 100g", "1kg당 간장 50ml · 설탕 20g · 마늘 10g"],
+      vagueSuggestions: ["갈비 1kg당 양념 100g", "1kg당 간장 50ml · 설탕 20g · 마늘 10g"],
     },
-    presets: [{ match: "적당히", answer: "뼈구이 1kg당 양념 100g" }],
+    presets: [{ match: "적당히", answer: "갈비 1kg당 양념 100g" }],
     quick_questions: {
       vi: ["Bao giờ thì xong?", "Tôi có thể rửa tay ở đâu?"],
       zh: ["几点前要完成？", "洗手在哪里？"],
