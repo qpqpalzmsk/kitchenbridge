@@ -1,0 +1,129 @@
+{
+  "t_page": 1797605831.2342765,
+  "t_start_wall": 1797605831.2342765,
+  "wall_duration": 172.89,
+  "video_path": "/workspace/projects/kitchenbridge/deliverables/video-assets/clips/page@900fc3ea651f11165fc1df134e2b20e4.webm",
+  "demo_task_id": "a67f3fd3-d8bd-4946-956d-ffcbff622841",
+  "events": [
+    {
+      "name": "home_ready",
+      "t": 1.516
+    },
+    {
+      "name": "scenarios_ready",
+      "t": 17.636
+    },
+    {
+      "name": "demo_idle",
+      "t": 30.065
+    },
+    {
+      "name": "click_start",
+      "t": 30.121
+    },
+    {
+      "name": "clarify",
+      "t": 45.723
+    },
+    {
+      "name": "clarify_bottom",
+      "t": 58.473
+    },
+    {
+      "name": "click_send",
+      "t": 58.51
+    },
+    {
+      "name": "checklist",
+      "t": 66.04
+    },
+    {
+      "name": "click_wrong",
+      "t": 73.333
+    },
+    {
+      "name": "wrong",
+      "t": 74.844
+    },
+    {
+      "name": "click_correct",
+      "t": 86.86
+    },
+    {
+      "name": "passed",
+      "t": 88.372
+    },
+    {
+      "name": "click_ask",
+      "t": 94.387
+    },
+    {
+      "name": "question",
+      "t": 95.897
+    },
+    {
+      "name": "click_answer",
+      "t": 101.927
+    },
+    {
+      "name": "answered",
+      "t": 103.425
+    },
+    {
+      "name": "click_finish",
+      "t": 109.289
+    },
+    {
+      "name": "done",
+      "t": 109.452
+    },
+    {
+      "name": "guard_ready",
+      "t": 111.42
+    },
+    {
+      "name": "click_guard_bad",
+      "t": 116.943
+    },
+    {
+      "name": "guard_blocked",
+      "t": 117.933
+    },
+    {
+      "name": "click_guard_good",
+      "t": 124.092
+    },
+    {
+      "name": "guard_passed",
+      "t": 125.1
+    },
+    {
+      "name": "qr_ready",
+      "t": 130.709
+    },
+    {
+      "name": "zh_worker_ready",
+      "t": 139.9
+    },
+    {
+      "name": "click_listen",
+      "t": 139.939
+    },
+    {
+      "name": "polly_notice",
+      "t": 142.384
+    },
+    {
+      "name": "arch_ready",
+      "t": 149.468
+    },
+    {
+      "name": "endcard",
+      "t": 162.46
+    },
+    {
+      "name": "end",
+      "t": 171.265
+    }
+  ]
+}

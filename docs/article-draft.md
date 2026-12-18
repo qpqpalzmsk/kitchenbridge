@@ -14,16 +14,24 @@ re-read. Nobody lied. The instruction was *translated* — but **understanding w
 
 That gap is the problem KitchenBridge addresses. Existing translation tools deliver words; they cannot tell a
 manager whether the person on the other side actually understood the quantity, the deadline or the allergy rule.
-KitchenBridge is a closed-loop kitchen shift communication app for Korean restaurants with multilingual staff:
+KitchenBridge is a closed-loop kitchen shift communication app for Korean restaurants with multilingual staff.
+The live app ships three fictional scenarios: **Scenario A — Galbi** (*"갈비 5kg 냉동고에서 꺼내서 찬물에 해동하고,
+양념 재료는 적당히 넣어서 30분 재워…"* → thaw 5 kg of galbi, marinate for 30 minutes, portion per serving, stored on
+fridge shelf 1) where the vague *"season as needed"* must be confirmed against the store's standard — 100 g of
+seasoning per 1 kg of galbi; **Scenario B — onions 2 boxes · kimchi stew 1 pot · peanut allergy** (the
+15-second aha demo below); and **Scenario C — a shrimp-allergy warning that conflicts with a shrimp fried-rice
+task**, where the send gate fails closed. The loop works like this:
+
 
 1. A manager's typed (or voice, via Amazon Transcribe) Korean instruction becomes a **structured task card**.
 2. An **ambiguity and unit guard** asks the manager back — *how many kg is a box? is 6 o'clock morning or
    evening?* — and blocks sending (HTTP 409, fail-closed) until the answer is in. Answers are remembered in a
    store unit dictionary (1박스 = 10kg → `2 thùng (20 kg)`).
 3. The worker receives a **large-type checklist in Vietnamese or Chinese**, with the Korean original visible,
-   action icons, safety banners, and — for Chinese — listening via Amazon Polly (`cmn-CN`). Amazon Polly has no
-   Vietnamese voice, so the Vietnamese screen offers the phone's own voice (Web Speech `vi-VN`) and says so
-   honestly when the device has none.
+   action icons, safety banners, and — for Chinese — listening via **Amazon Polly** (`cmn-CN`, neural voice
+   `Zhiyu`; live at `/api/speech/polly`, returning mp3 audio). Amazon Polly has no Vietnamese voice, so the
+   Vietnamese screen offers the phone's own voice (Web Speech `vi-VN`) and says so honestly when the device has
+   none.
 4. Before ticking anything, **each worker must pass a 3-question teach-back (read-back) quiz**. A wrong answer
    returns a simpler re-explanation and reshuffles the options. Understanding is confirmed **per worker**; a
    checklist item can only be ticked by a worker whose own read-back passed. A card completes when every item
@@ -59,7 +67,7 @@ separates "another translator" from a closed loop.
   `docs/agent-toolkit-proof.md`.
 - **Make the demo run with zero cloud credentials.** The deterministic engine (parser, translator, read-back
   generator, verifier) runs offline; Bedrock, Polly and the Data API are adapters swapped in by environment
-  variables. That let us ship, test (19 smoke tests + 58 Playwright E2E checks at 1440 and 390 px, English UI
+  variables. That let us ship, test (19 smoke tests + 60 Playwright E2E checks at 1440 and 390 px, English UI
   default + `EN | 한국어` toggle) and record screenshots before the AWS account was even connected.
 - **Keep the answer key on the server.** Every API response goes through `publicTask()`/`publicState()` which
   strip `correct`/`explain`; on Amplify the key lives in a manager-only table (`task_readback_keys`), while
@@ -81,9 +89,10 @@ separates "another translator" from a closed loop.
   server-side only — a member JWT lasts 15 minutes, so it is not durable for a demo); per-user Amplify Auth
   sign-in, a DB-side grading RPC, and field tests with real owners/workers are roadmap items. On the live
   account, Bedrock on-demand quota in ap-southeast-2 is still 0 (new account under verification), so the
-  deterministic fail-closed engine carries the live demo; Polly Chinese listening is outside the scoped
-  session policy and falls back to the device voice. Copy numbers as they are: "0.8 s" is a **local E2E UI
-  response time**, not LLM latency.
+  deterministic fail-closed engine carries the live demo. Amazon Polly is live: the production environment
+  role runs with full permissions, the Chinese listen button (`听指令 (中文)`) returns mp3 from
+  `/api/speech/polly` (voice `Zhiyu`) and the UI shows "Playing Amazon Polly (cmn-CN)" — no Web Speech
+  fallback. Copy numbers as they are: "0.8 s" is a **local E2E UI response time**, not LLM latency.
 - **Don't separate "understanding" from "checking".** Our first design had one shared checklist per card; a
   kitchen checks each task once, but every person must confirm their own understanding.
 
@@ -114,6 +123,6 @@ Bedrock calls.
 
 - **Live app (Amplify Gen 3, English UI by default with `EN | 한국어` toggle):** https://kitchenbridge.amplify.app (preview: https://preview-7uxr--kitchenbridge.amplify.app)
 - **Code repository (MIT):** https://github.com/qpqpalzmsk/kitchenbridge
-- **Demo video (<3 min):** `<fill in after upload — YouTube/Vimeo link; description first line #AWSAmplifyCompetition>`
+- **Demo video (<3 min, 2:38, English narration, recorded live on the deployed app):** `deliverables/kitchenbridge-demo-en.mp4` — upload link to paste after upload (YouTube/Vimeo; description first line `#AWSAmplifyCompetition`)
 - **15-second local demo:** `npm install && npm run dev` → open `/demo` → "⚡ Start the 15-second aha demo"
 - **Architecture & test evidence:** `README.md` · `docs/deep-review-meeting-2026-12-18.md` · `screenshots/e2e-report.json`

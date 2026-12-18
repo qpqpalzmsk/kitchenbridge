@@ -1,0 +1,274 @@
+[
+  {
+    "id": "c1a",
+    "ok": true,
+    "dur": 14.18,
+    "words": 38,
+    "chars": 225,
+    "speech": {
+      "ok": true,
+      "code": "ok",
+      "message": "speech saved",
+      "data": {
+        "path": "projects/kitchenbridge/deliverables/video-assets/narration/c1a.mp3",
+        "seconds": 14,
+        "voice": "Charon"
+      }
+    }
+  },
+  {
+    "id": "c1b",
+    "ok": true,
+    "dur": 10.78,
+    "words": 20,
+    "chars": 138,
+    "speech": {
+      "ok": true,
+      "code": "ok",
+      "message": "speech saved",
+      "data": {
+        "path": "projects/kitchenbridge/deliverables/video-assets/narration/c1b.mp3",
+        "seconds": 11,
+        "voice": "Charon"
+      }
+    }
+  },
+  {
+    "id": "c2a",
+    "ok": true,
+    "dur": 9.26,
+    "words": 21,
+    "chars": 132,
+    "speech": {
+      "ok": true,
+      "code": "ok",
+      "message": "speech saved",
+      "data": {
+        "path": "projects/kitchenbridge/deliverables/video-assets/narration/c2a.mp3",
+        "seconds": 9,
+        "voice": "Charon"
+      }
+    }
+  },
+  {
+    "id": "c2b",
+    "ok": true,
+    "dur": 11.58,
+    "words": 27,
+    "chars": 157,
+    "speech": {
+      "ok": true,
+      "code": "ok",
+      "message": "speech saved",
+      "data": {
+        "path": "projects/kitchenbridge/deliverables/video-assets/narration/c2b.mp3",
+        "seconds": 12,
+        "voice": "Charon"
+      }
+    }
+  },
+  {
+    "id": "c2c",
+    "ok": true,
+    "dur": 5.51,
+    "words": 14,
+    "chars": 91,
+    "speech": {
+      "ok": true,
+      "code": "ok",
+      "message": "speech saved",
+      "data": {
+        "path": "projects/kitchenbridge/deliverables/video-assets/narration/c2c.mp3",
+        "seconds": 6,
+        "voice": "Charon"
+      }
+    }
+  },
+  {
+    "id": "c2d",
+    "ok": true,
+    "dur": 6.06,
+    "words": 15,
+    "chars": 97,
+    "speech": {
+      "ok": true,
+      "code": "ok",
+      "message": "speech saved",
+      "data": {
+        "path": "projects/kitchenbridge/deliverables/video-assets/narration/c2d.mp3",
+        "seconds": 6,
+        "voice": "Charon"
+      }
+    }
+  },
+  {
+    "id": "c3a",
+    "ok": true,
+    "dur": 12.78,
+    "words": 36,
+    "chars": 217,
+    "speech": {
+      "ok": true,
+      "code": "ok",
+      "message": "speech saved",
+      "data": {
+        "path": "projects/kitchenbridge/deliverables/video-assets/narration/c3a.mp3",
+        "seconds": 13,
+        "voice": "Charon"
+      }
+    }
+  },
+  {
+    "id": "c3b",
+    "ok": true,
+    "dur": 5.38,
+    "words": 15,
+    "chars": 89,
+    "speech": {
+      "ok": true,
+      "code": "ok",
+      "message": "speech saved",
+      "data": {
+        "path": "projects/kitchenbridge/deliverables/video-assets/narration/c3b.mp3",
+        "seconds": 5,
+        "voice": "Charon"
+      }
+    }
+  },
+  {
+    "id": "c4a",
+    "ok": true,
+    "dur": 6.4,
+    "words": 22,
+    "chars": 127,
+    "speech": {
+      "ok": true,
+      "code": "ok",
+      "message": "speech saved",
+      "data": {
+        "path": "projects/kitchenbridge/deliverables/video-assets/narration/c4a.mp3",
+        "seconds": 6,
+        "voice": "Charon"
+      }
+    }
+  },
+  {
+    "id": "c4b",
+    "ok": true,
+    "dur": 6.2,
+    "words": 16,
+    "chars": 102,
+    "speech": {
+      "ok": true,
+      "code": "ok",
+      "message": "speech saved",
+      "data": {
+        "path": "projects/kitchenbridge/deliverables/video-assets/narration/c4b.mp3",
+        "seconds": 6,
+        "voice": "Charon"
+      }
+    }
+  },
+  {
+    "id": "c5a",
+    "ok": true,
+    "dur": 11.54,
+    "words": 30,
+    "chars": 177,
+    "speech": {
+      "ok": true,
+      "code": "ok",
+      "message": "speech saved",
+      "data": {
+        "path": "projects/kitchenbridge/deliverables/video-assets/narration/c5a.mp3",
+        "seconds": 12,
+        "voice": "Charon"
+      }
+    }
+  },
+  {
+    "id": "c5b",
+    "ok": true,
+    "dur": 2.34,
+    "words": 4,
+    "chars": 32,
+    "speech": {
+      "ok": true,
+      "code": "ok",
+      "message": "speech saved",
+      "data": {
+        "path": "projects/kitchenbridge/deliverables/video-assets/narration/c5b.mp3",
+        "seconds": 2,
+        "voice": "Charon"
+      }
+    }
+  },
+  {
+    "id": "c5c",
+    "ok": true,
+    "dur": 5.96,
+    "words": 19,
+    "chars": 98,
+    "speech": {
+      "ok": true,
+      "code": "ok",
+      "message": "speech saved",
+      "data": {
+        "path": "projects/kitchenbridge/deliverables/video-assets/narration/c5c.mp3",
+        "seconds": 6,
+        "voice": "Charon"
+      }
+    }
+  },
+  {
+    "id": "c5d",
+    "ok": true,
+    "dur": 6.41,
+    "words": 16,
+    "chars": 90,
+    "speech": {
+      "ok": true,
+      "code": "ok",
+      "message": "speech saved",
+      "data": {
+        "path": "projects/kitchenbridge/deliverables/video-assets/narration/c5d.mp3",
+        "seconds": 6,
+        "voice": "Charon"
+      }
+    }
+  },
+  {
+    "id": "c6a",
+    "ok": true,
+    "dur": 12.06,
+    "words": 25,
+    "chars": 177,
+    "speech": {
+      "ok": true,
+      "code": "ok",
+      "message": "speech saved",
+      "data": {
+        "path": "projects/kitchenbridge/deliverables/video-assets/narration/c6a.mp3",
+        "seconds": 12,
+        "voice": "Charon"
+      }
+    }
+  },
+  {
+    "id": "c6b",
+    "ok": true,
+    "dur": 7.0,
+    "words": 18,
+    "chars": 108,
+    "speech": {
+      "ok": true,
+      "code": "ok",
+      "message": "speech saved",
+      "data": {
+        "path": "projects/kitchenbridge/deliverables/video-assets/narration/c6b.mp3",
+        "seconds": 7,
+        "voice": "Charon"
+      }
+    }
+  }
+]

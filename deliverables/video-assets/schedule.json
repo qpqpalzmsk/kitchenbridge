@@ -1,0 +1,214 @@
+{
+  "final_duration": 158.59999999999997,
+  "cuts": [
+    [
+      28.75,
+      29.65
+    ],
+    [
+      39.6,
+      44.85
+    ],
+    [
+      64.25,
+      65.35
+    ],
+    [
+      126.6,
+      127.7
+    ],
+    [
+      136.95,
+      139.1
+    ],
+    [
+      146.15,
+      148.25
+    ]
+  ],
+  "end": 171.2,
+  "banners": [
+    {
+      "textfile": "/workspace/scratch/video_build/banner_1.txt",
+      "start": 1.6,
+      "end": 4.4,
+      "text": "01 · The handoff gap"
+    },
+    {
+      "textfile": "/workspace/scratch/video_build/banner_2.txt",
+      "start": 29.25,
+      "end": 32.05,
+      "text": "02 · The 15-second aha demo — the ambiguity gate"
+    },
+    {
+      "textfile": "/workspace/scratch/video_build/banner_3.txt",
+      "start": 65.71,
+      "end": 68.51,
+      "text": "03 · Read-back: wrong → re-explain → pass"
+    },
+    {
+      "textfile": "/workspace/scratch/video_build/banner_4.txt",
+      "start": 87.17,
+      "end": 89.97,
+      "text": "04 · Worker question → the chef's answer"
+    },
+    {
+      "textfile": "/workspace/scratch/video_build/banner_5.txt",
+      "start": 104.25,
+      "end": 107.05,
+      "text": "05 · AI hallucination guard · QR · Chinese Polly"
+    },
+    {
+      "textfile": "/workspace/scratch/video_build/banner_6.txt",
+      "start": 136.95,
+      "end": 139.75,
+      "text": "06 · Under the hood · closing"
+    }
+  ],
+  "schedule": [
+    {
+      "id": "c1a",
+      "event": "home_ready",
+      "wall": 1.816,
+      "video": 1.596,
+      "start": 1.596,
+      "end": 15.776,
+      "dur": 14.18
+    },
+    {
+      "id": "c1b",
+      "event": "scenarios_ready",
+      "wall": 17.886,
+      "video": 17.666,
+      "start": 17.666,
+      "end": 28.445999999999998,
+      "dur": 10.78
+    },
+    {
+      "id": "c2a",
+      "event": "click_start",
+      "wall": 30.371,
+      "video": 30.151,
+      "start": 29.251,
+      "end": 38.511,
+      "dur": 9.26
+    },
+    {
+      "id": "c2b",
+      "event": "clarify",
+      "wall": 46.022999999999996,
+      "video": 45.803,
+      "start": 39.653,
+      "end": 51.233,
+      "dur": 11.58
+    },
+    {
+      "id": "c2c",
+      "event": "click_send",
+      "wall": 58.76,
+      "video": 58.54,
+      "start": 52.39,
+      "end": 57.9,
+      "dur": 5.51
+    },
+    {
+      "id": "c2d",
+      "event": "checklist",
+      "wall": 66.34,
+      "video": 66.12,
+      "start": 58.870000000000005,
+      "end": 64.93,
+      "dur": 6.06
+    },
+    {
+      "id": "c3a",
+      "event": "click_wrong",
+      "wall": 73.18299999999999,
+      "video": 72.963,
+      "start": 65.713,
+      "end": 78.493,
+      "dur": 12.78
+    },
+    {
+      "id": "c3b",
+      "event": "passed",
+      "wall": 88.072,
+      "video": 87.852,
+      "start": 80.602,
+      "end": 85.982,
+      "dur": 5.38
+    },
+    {
+      "id": "c4a",
+      "event": "click_ask",
+      "wall": 94.637,
+      "video": 94.417,
+      "start": 87.167,
+      "end": 93.56700000000001,
+      "dur": 6.4
+    },
+    {
+      "id": "c4b",
+      "event": "click_answer",
+      "wall": 102.177,
+      "video": 101.95700000000001,
+      "start": 94.70700000000002,
+      "end": 100.90700000000002,
+      "dur": 6.2
+    },
+    {
+      "id": "c5a",
+      "event": "guard_ready",
+      "wall": 111.72,
+      "video": 111.5,
+      "start": 104.25,
+      "end": 115.78999999999999,
+      "dur": 11.54
+    },
+    {
+      "id": "c5b",
+      "event": "click_guard_good",
+      "wall": 124.292,
+      "video": 124.072,
+      "start": 116.822,
+      "end": 119.162,
+      "dur": 2.34
+    },
+    {
+      "id": "c5c",
+      "event": "qr_ready",
+      "wall": 131.00900000000001,
+      "video": 130.78900000000002,
+      "start": 122.43900000000001,
+      "end": 128.399,
+      "dur": 5.96
+    },
+    {
+      "id": "c5d",
+      "event": "click_listen",
+      "wall": 139.789,
+      "video": 139.569,
+      "start": 129.069,
+      "end": 135.47899999999998,
+      "dur": 6.41
+    },
+    {
+      "id": "c6a",
+      "event": "arch_ready",
+      "wall": 149.768,
+      "video": 149.548,
+      "start": 136.94799999999998,
+      "end": 149.00799999999998,
+      "dur": 12.06
+    },
+    {
+      "id": "c6b",
+      "event": "endcard",
+      "wall": 162.96,
+      "video": 162.74,
+      "start": 150.14,
+      "end": 157.14,
+      "dur": 7.0
+    }
+  ]
+}

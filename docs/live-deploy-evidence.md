@@ -108,3 +108,32 @@ The Scenario A demo menu was replaced with the globally familiar K-BBQ menu **�
   - `/manager?task=9f50df95-6571-4b5a-8f3a-28e7967dc747` → Scenario A `Galbi: thaw · marinate · portion`, source `갈비 5kg …`, recommendation `galbi 1 kg당 seasoning 100 g (recommended)`, task 1 `thaw galbi` / `KO: 갈비 5kg 해동하기` / item `galbi` / 5 kg.
   - Live screenshots: `screenshots/live-galbi-01-home-desktop.png`, `live-galbi-01b-home-scenarioA-desktop.png`, `live-galbi-01c-home-ko-scenarioA-desktop.png`, `live-galbi-02-manager-s1-desktop.png`, `live-galbi-02b-manager-s1-tasks-desktop.png`.
 - Local tests for this change: `npx tsc --noEmit` clean · `npm test` 19/19 · Playwright E2E **60/60 checks / 36 screenshots** (`screenshots/en-*.png`, report `screenshots/e2e-report.json`).
+
+## Amazon Polly enabled live (full role permissions) — 2026-12-18 23:43–23:55 KST
+
+- `aws amplifygen3 env edit --app kitchenbridge --env production --region ap-southeast-2 --role-permissions-mode full`
+  → `Changes: {"role-permissions-mode": "FULL"}` (production environment role now has `PowerUserAccess` attached).
+- Redeployed so the environment session policy picks up the change: production deployment **`xn7g6rhcbm`** SUCCEEDED
+  (51 s; migrations 0 applied / 2 skipped; backend READY; `/health` 200).
+- `POST https://kitchenbridge.amplify.app/api/speech/polly` `{"text":"你好，请听指令","lang":"zh"}` → **200**,
+  `{"ok":true,"voice":"Zhiyu","content_type":"audio/mpeg","audio_base64":…}` (10,844 bytes ID3 mp3, 1.8 s). Before the
+  change the same call returned 502 `polly_failed`.
+- Live browser (Playwright, `/worker?lang=zh`, click `听指令 (中文)`): `/api/speech/polly` 200, notice
+  **"Playing Amazon Polly (cmn-CN)"**, `HTMLMediaElement.play` called once, Web Speech `speak` calls **0** (no fallback).
+  Screenshots: `screenshots/live-polly-01-worker-zh-before.png`, `screenshots/live-polly-02-worker-zh-after-click.png`.
+- Plan stayed on Basic (free); no paid upgrade was made.
+
+## English demo video (2:38) — 2026-12-18
+
+- `deliverables/kitchenbridge-demo-en.mp4` — 1440×900, H.264 25 fps + AAC 48 kHz stereo, **158.5 s** (< 180 s).
+- Recorded live on `https://kitchenbridge.amplify.app` (English UI): Home (problem + Scenario A Galbi / B / C) →
+  `/demo` 15-second aha demo (ambiguity questions block the send → answers saved → Vietnamese checklist) →
+  wrong answer caught and re-explained → retry passes ("Understanding confirmed ✅") → worker question (vi) →
+  Korean translation + chef's answer shown on the worker panel → AI hallucination guard `BLOCKED` (6 of 11 fields)
+  vs `PASSED` → manager QR code → `/worker?lang=zh` Amazon Polly (`Playing Amazon Polly (cmn-CN)`) →
+  Architecture section → end card.
+- Narration: 16 English segments (voice `Charon`, media-generation `speech`), chapter banners 01–06, silent
+  waits trimmed (`deliverables/video-assets/timeline.json`, `schedule.json`).
+- After recording, `POST https://kitchenbridge.amplify.app/api/demo/reset` restored the seed state: 4 tasks —
+  `galbi-thaw` needs_clarification, `onion-kimchi` needs_clarification, `allergy-conflict` blocked,
+  `completed-sample` completed; `unit_dict: 0`.
