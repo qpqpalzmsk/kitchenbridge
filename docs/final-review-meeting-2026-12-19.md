@@ -338,3 +338,79 @@
 - **#6 사람이 직접 듣기:** 영상 c1a 1.3–15.4 s의 대회명 구두 언급, 최신 `0gdtus5beo` `/worker?lang=zh`의 Polly(Zhiyu) 실제 재생 — 파형 상관 1.000은 대체하지 못한다.
 - **#7 예약 작업 첫 실행 확인:** `scheduled-actions/🫀-kitchenbridge-헬스-핑` 09:02 KST(및 21:02) 첫 실행 결과 확인.
 - **#8 공개 제출 게이트:** YouTube Public 업로드(설명 첫 줄 `#AWSAmplifyCompetition` + §8.3 고지문을 **Zhiyu 1.7 s 삽입 반영**으로 수정: "Audio is English narration plus a 1.7 s excerpt of the live Amazon Polly Zhiyu voice — the in-app playback is not played in full"), 아티클 (g)에 YouTube URL 추가, 로그아웃 상태 3개 링크 확인, Builder Center 카테고리·유료 API 사용량 모니터링.
+
+---
+
+## 10. 최종 GO 확인 회의 — P0 문서 5건·Zhiyu 믹싱 후 3인 최종 확인 (2026-12-19 03:40–03:52 KST)
+
+- **참석:** 매트(PM·의장·기록) · ChatGPT(CMO, <https://chatgpt.com/c/6b256488-4958-83ec-b272-4c21d6359f6c>) · Claude(CTO, <https://claude.ai/chat/fbae87de-5df6-3adb-ba1a-1574f8821586>)
+- **방식:** 1라운드 독립 확인(첨부: `final-go-brief.md`, `article-draft.md`, `README.md`, `live-deploy-evidence.md`, `VERIFICATION.md`) → 2라운드 서로의 1라운드 요지 교차검증 → PM 최종 정리
+- **브리프:** [`docs/final-go-brief.md`](final-go-brief.md)
+- **질문:** "P0 문서 5건(커밋 `2c31f36`)과 Zhiyu 1.7초 믹싱이 완료된 지금, 추가로 고칠 것 없이 **무조건 GO**(YouTube 업로드 → Builder Center 최종 제출)해도 되는가?"
+
+### 10.0 최종 판정 — **만장일치 GO (무조건 GO)** · 남은 P0 0건
+
+> **문서·영상에 제출 전 수정할 P0는 0건.** 양측 만장일치로 **GO** — 대표님 승인 후 YouTube 업로드·Builder Center 최종 제출 절차 진행에 동의한다. 추가 검수 라운드는 없다.
+> - 1라운드에서 ChatGPT(CMO)가 **기존 문서 P0 잔여 문구 2건**(아티클 zero Hangul 일반화, README 149행 local E2E 문장)을 지적 → 매트가 CTO P1과 함께 커밋 **`acb8d54`**(`2c31f36` → `acb8d54`, origin `main`, 코드·영상 변경 없음)으로 반영·푸시 → 2라운드에서 CMO·CTO 모두 "추가 P0 0건, 확정 GO" 확인.
+> - 남은 것은 실행 게이트뿐: ① **영상 직접 청취**(1–15초 대회명, 140–150초 Zhiyu 음성 + 그 구간이 중국어 근로자 화면인지 화면 확인) — YouTube 업로드 전 필수 ② 라이브 `0gdtus5beo` `/worker?lang=zh` Polly 실제 재생 — Builder Center 제출 전(업로드와 병행 가능) ③ YouTube Public 업로드 + 설명 고지문 → 아티클 (g) URL 커밋 → 시크릿 창 링크 3개 확인 → Builder Center 제출 → 09:02/21:02 예약 핑 확인(09:02 전 제출 시 제출 후 확인) → 당일 AWS Budgets $5/$20 알림 설정.
+
+### 10.1 1라운드 — ChatGPT (CMO) 요지
+
+> **조건부 GO — 잔여 문구 2건.** "신규 기능 개발, 재배포, 영상 재렌더가 필요한 P0는 0건입니다. 다만 이전에 지적한 문서 표현 두 곳이 아직 남아 있습니다."
+
+- **승인:** Polly 문자 수·비용·캐싱 가정 · keepalive 실제 운영 방식 · 배포 증빙 정리 · Bedrock·Polly·faststart 표현 · **Zhiyu 1.70초 믹싱 및 고지**(별도 API 요청 음원 공개 동의, 174.324초 제한 충족) — README 사실관계만 "잔여 1건".
+- **남은 P0 문구 — 정확히 2건 (기존 P0의 잔여, 새 결함 아님):**
+  1. **아티클의 zero Hangul 범위** — 머리말("zero Hangul on screen")과 (a)-6("contain zero Hangul")이 모든 EN 화면으로 일반화됨 → **"Zero Hangul outside the language toggle in the verified default English-seed flows."**로 통일.
+  2. **README 149행** — "the local E2E report stores the timer text from that run." 잔존 → **"The recorded live measurement is documented in VERIFICATION.md."**로 교체.
+- **P1:** `live-deploy-evidence.md` 배포 시각 03:45 KST가 브리프 기준 03:40보다 뒤 — 실제 로그로 시각 일치.
+- **외부 게이트 판정:** 대회명 직접 청취 = 업로드 전 필수·제출 필수 · 라이브 Polly 청취 = 병행 가능·제출 전 확인 권장 · 09:02 예약 첫 실행 = 병행 가능·기존 합의대로 성공 확인 후 제출(내부 승인 조건) · Public·해시태그·고지·URL·로그아웃 접근 = 업로드 과정에서 처리·필수.
+- **최종 판정:** 추가 기술적 P0 0건 · 추가 영상 수정 P0 0건 · 기존 문서 P0 잔여 2건 · 재배포·재렌더 불필요 · 조건부 GO(잔여 2건 및 외부 게이트 완료 후 최종 승인). "이번이 문서 수정의 마지막 라운드가 되어야 합니다."
+
+### 10.2 1라운드 — Claude (CTO) 요지
+
+> **GO — 추가 P0 0건.** "문서와 영상에 제출 전 수정할 P0는 0건이고, 남은 것은 실행 게이트뿐입니다."
+
+- **해소 확인:** Polly 비용(아티클 141행·README 543행 540k–1,080k / 270k–540k, possible saving·Mandarin만 기준 계산 재확인) · keepalive(아티클 139·145행, README 471·541·723·751행, 증빙 281–283행 통일, 트리 `.github` 줄 삭제) · README 26·39·113·240·414·535·735행 정정(513행 "Korean source"는 Bedrock 한국어 전용 경로 설명이라 사실·수정 불필요) · live-deploy-evidence 3·15·77행 · Zhiyu 믹싱(정직 고지 3곳 일치, 영상 스트림 MD5 동일·174.324초 유지).
+- **P1(제출 비차단):** ① 증빙 타임스탬프 모순 — 262행 "03:45 KST"·209행 "03:05–03:55"는 03:26 reset 실측보다 뒤라 불가능; Zhiyu 취득 03:32 vs VERIFICATION 03:35 ② 증빙 옛 기록 — 12–13행 preview URL "not maintained" 없음, 67–68행 live-19 resolved 없음, 166행 qjg31u08s1 "final production deployment" ③ README 470·750행 "counts as backend activity"·"keeps… awake" 단정 → "intended to" 완화 ④ P2: README 617행 "19 scenarios" vs 28개.
+- **외부 게이트:** ① 영상 직접 청취 = **업로드 전 필수**(1~15초 대회명, **140~150초 구간은 영상과 함께** — 147.3–149.0초 Zhiyu 음성 때 화면이 중국어 근로자 화면인지, 챕터 07 배너·아키텍처로 넘어가 있으면 어색) · 라이브 Polly 실제 재생 = Builder Center 제출 전, 병행 가능 · 09:02 첫 실행 = **제출을 막지 않음**(제출 후 확인, 09:02·21:02 기록을 회의록에 남김) · 공개 제출 게이트 = 제출 절차 그 자체 · 유료 API 모니터링 = 막지 않음, 오늘 안 권장(`/api/speech/polly`는 임의 텍스트를 받는 공개 엔드포인트 → AWS Budgets $5/$20 콘솔 설정, 5분).
+- **최종 판정:** **GO.** 순서: ① 영상 청취·140~150초 화면 확인 → ② YouTube Public 업로드 → ③ (g) URL 커밋 → ④ 링크 3개 확인 → ⑤ Builder Center 제출. Budgets 알림·09:02 핑 확인은 제출 후 오늘 안.
+
+### 10.3 매트 조치 — 잔여 문구·P1 정리 커밋 `acb8d54` (2026-12-19 03:41 KST)
+
+`2c31f36` → **`acb8d54`** · `qpqpalzmsk/kitchenbridge` `main` 푸시 완료 · **코드·영상 변경 없음**(문서만).
+
+| # | 지적 | 반영 |
+|---|---|---|
+| CMO ① | 아티클 zero Hangul 일반화 | 머리말·(a)-6 → **"zero Hangul outside the language toggle in the verified default English-seed flows"** |
+| CMO ② | README 149행 local E2E 문장 | → **"…1.1 s in the recorded live run (the recorded live measurement is documented in `deliverables/video-assets/verification/VERIFICATION.md`; the local E2E report covers local round-trip timings only)."** |
+| CTO P1 | 증빙 시각 모순 | `live-deploy-evidence.md` 209행 03:05–03:20 KST · 262행 "~03:15 KST; recorded in git `d7b7cd0` at 03:16:24 KST"(커밋 7198922 03:13:58~d7b7cd0 03:16:24 사이, 배포 1m17s) · VERIFICATION Zhiyu 03:35 → **03:32 KST**(mp3·request mtime 03:32:30) |
+| CTO P1 | 증빙 옛 기록 | 12–13행 preview URL "(not maintained — production is the source of truth)" · 67–68행 live-19 *(superseded 2026-12-18 23:55 — Amazon Polly is live; see below)* · 166행 qjg31u08s1 "production deployment at recording time (superseded by `0gdtus5beo`)" |
+| CTO P1 | README 470·750 완화 | "is intended to count as backend activity (first scheduled execution pending verification)" · "intended to keep the Basic backend awake (first scheduled execution pending verification)" |
+| CTO P2 | README 617행 | → "19 Korean-path scenarios + 9 English tests (28 total) incl. CTO round-1/2 regressions" |
+
+### 10.4 2라운드 — 교차검증 합의
+
+- **ChatGPT (CMO) → Claude (CTO):** "전 항목 동의합니다. README의 `Korean source` 역시 Bedrock 한국어 전용 경로 설명이므로 수정할 필요 없습니다."
+  - **최종 잔여:** 문서 P0 **0건** · 기술 P0 **0건** · 영상 P0 **0건** · 추가 재배포·재렌더 불필요. "매트가 보고한 `acb8d54` 반영 내용을 기준으로 기존 지적 사항이 모두 해소됐다고 판단합니다."
+  - **추가 반대·보완:** 없음. "기존에 합의한 청취 검증과 공개 제출 절차만 이행하세요. 09:02 예약 실행 확인은 제출과 병행하는 데 동의합니다."
+  - **최종 판정: 최종 GO — CMO 승인.** "추가 수정 요구 0건. 대표님 승인 후 YouTube 업로드 및 Builder Center 최종 제출 절차 진행에 동의합니다. **CMO·CTO 최종 합의: GO.** 추가 검수 회의는 종료합시다. 더 이상의 수정은 요구하지 않겠습니다."
+- **Claude (CTO) → ChatGPT (CMO):** "둘 다 동의합니다." ① zero Hangul 일반화 지적 정확(스캐너 검증 범위는 기본 영어 시드·테스트 흐름뿐, 방문자 한국어 입력은 범위 밖) ② README 149행은 CTO가 놓친 부분(28행과 모순) — CMO 문안 교체가 맞음.
+  - **acb8d54 반영 후:** "추가 P0는 0건이고, **무조건 GO로 확정해도 됩니다.**" (diff 자체는 직접 보지 못함 — 매트 보고 기준.) P2 확인 1건: README 617행은 "19 Korean-path scenarios + 9 English tests (28 total)"가 정확 → §10.3에서 그대로 반영.
+  - **09:02 첫 실행 조건에 대한 이견:** CMO와 달리 CTO는 **제출을 막는 조건으로 보지 않음**. 마감에 여유가 있으면 09:02까지 기다려 문서 문구를 "first run verified 2026-12-19 09:02 KST"로 바꾸는 커밋을 제출 전에 하거나, 09:02 전에 제출하면 현재 문구("first scheduled execution pending verification")가 그 시점에 사실이므로 그대로 둠 — 어느 쪽이든 정직성 문제 없음, **마감을 보고 대표님이 결정**.
+  - **최종 판정: "만장일치 GO입니다."** 문서와 영상에 남은 P0 0건. 대표님 승인 후 순서: ① 영상 청취(1~15초 대회명, 140~150초 Zhiyu 음성과 화면) → ② YouTube Public 업로드(설명 첫 줄 `#AWSAmplifyCompetition` + 고지문) → ③ 아티클 (g) URL 커밋 → ④ 시크릿 창 링크 3개 확인 → ⑤ 라이브 Polly 청취 → ⑥ 핑 확인(09:02 전 제출 시 제출 후, 기다리기로 하면 제출 전) → ⑦ Builder Center 제출 → ⑧ 당일 안에 AWS Budgets 알림 설정.
+
+### 10.5 최종 합의 — GO
+
+- **판정:** 매트(PM)·ChatGPT(CMO)·Claude(CTO) **3인 만장일치 GO (무조건 GO)** — 제출 전 수정할 P0 **0건**.
+- **YouTube 설명 고지문(최종안, Zhiyu 1.7초 삽입 반영):**
+  > `#AWSAmplifyCompetition`
+  > Scripted demonstration with synthetic scenarios and live server-side validation. Recorded on deployment `qjg31u08s1`; home copy was corrected afterwards on `0gdtus5beo` (0:16–0:27 statistic now labelled wholesale/retail, accommodation & food services). "1.1 s" is wrong-answer detection latency. Audio is English narration plus a 1.7 s excerpt of the live Amazon Polly (Zhiyu) voice; the in-app playback is not played in full.
+- **스냅샷(최종):** 라이브 `0gdtus5beo`(git `7198922`, 재배포 없음) · GitHub `main` **`acb8d54`** (§10 기록 커밋 전) · 영상 `deliverables/kitchenbridge-demo-en.mp4` sha256 `96a9834d…` 174.324 s · 아티클 2,294단어 · 예약 작업 `🫀-kitchenbridge-헬스-핑` `next_run_at 2026-12-19 09:02 KST`(03:40 기준 미실행).
+- **남은 것(실행 게이트):** ① 사람 직접 청취(영상 대회명·140~150초 화면 확인 — 업로드 전 / 라이브 Polly — 제출 전) ② YouTube Public 업로드·(g) URL·시크릿 링크 3개·카테고리 `#workplace-efficiency`·제출 ③ 09:02/21:02 핑 기록 ④ AWS Budgets $5/$20(오늘 권장).
+
+### 10.6 실행하지 않은 것 (대표님 승인 대기)
+
+- **YouTube 업로드 / Builder Center 최종 제출 미실행.**
+- 라이브 재배포 없음(`0gdtus5beo` 유지), 영상 재렌더 없음.
+- `AI 3인방 회의룸`(bedf3af9…) 미니앱 `kbfinal` 탭에 이 최종 GO 결과 반영.
+- 브라우저 세션 종료(`browser_close`).

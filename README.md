@@ -614,7 +614,7 @@ kitchenbridge/
 │  └─ video-assets/                    # narration, timeline, schedule, verification keyframes
 ├─ screenshots/                        # 40 EN E2E screenshots (1440 / 390) + e2e-report.json (+ KO-era archive)
 ├─ scripts/
-│  ├─ smoke-test.ts                    # npm test — 28 scenarios (19 Korean-path + 9 English) incl. CTO round-1/2 regressions
+│  ├─ smoke-test.ts                    # npm test — 19 Korean-path scenarios + 9 English tests (28 total) incl. CTO round-1/2 regressions
 │  ├─ e2e_screenshots.py               # Playwright E2E + screenshot capture
 │  ├─ amplify-bootstrap.ts             # npm run bootstrap:amplify [-- --seed]  (store → manager member → demo seed)
 │  └─ build.sh                         # split-phase build for memory-constrained sandboxes
