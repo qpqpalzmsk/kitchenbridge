@@ -1,129 +1,180 @@
 {
-  "t_page": 1797605831.2342765,
-  "t_start_wall": 1797605831.2342765,
-  "wall_duration": 172.89,
-  "video_path": "/workspace/projects/kitchenbridge/deliverables/video-assets/clips/page@900fc3ea651f11165fc1df134e2b20e4.webm",
-  "demo_task_id": "a67f3fd3-d8bd-4946-956d-ffcbff622841",
+  "version": 3,
+  "t_page": 1797614230.0122173,
+  "t_start_wall": 1797614230.0122173,
+  "wall_duration": 176.93,
+  "video_path": "/workspace/projects/kitchenbridge/deliverables/video-assets/clips/page@f6ce257ad0f98224185f3c25602e383f.webm",
+  "demo_task_id": "4174516d-7450-4b51-abcb-b91bb063fa5c",
+  "demo_timer_text": "⏱ Wrong answer caught 27.5s",
+  "polly_notice_text": "Playing Amazon Polly (cmn-CN)",
   "events": [
     {
       "name": "home_ready",
-      "t": 1.516
+      "t": 1.205
     },
     {
       "name": "scenarios_ready",
-      "t": 17.636
+      "t": 17.271
+    },
+    {
+      "name": "goto_manager",
+      "t": 28.709
+    },
+    {
+      "name": "manager_ready",
+      "t": 29.611
+    },
+    {
+      "name": "scenario_b_filled",
+      "t": 29.674
+    },
+    {
+      "name": "filled_4kg",
+      "t": 30.145
+    },
+    {
+      "name": "click_structure",
+      "t": 30.229
+    },
+    {
+      "name": "typed_result",
+      "t": 32.22
+    },
+    {
+      "name": "typed_questions",
+      "t": 33.202
+    },
+    {
+      "name": "typed_card",
+      "t": 42.551
+    },
+    {
+      "name": "goto_demo",
+      "t": 43.553
     },
     {
       "name": "demo_idle",
-      "t": 30.065
+      "t": 44.472
     },
     {
       "name": "click_start",
-      "t": 30.121
+      "t": 44.488
     },
     {
       "name": "clarify",
-      "t": 45.723
+      "t": 45.985
     },
     {
       "name": "clarify_bottom",
-      "t": 58.473
+      "t": 58.731
     },
     {
       "name": "click_send",
-      "t": 58.51
+      "t": 58.769
     },
     {
       "name": "checklist",
-      "t": 66.04
+      "t": 63.773
     },
     {
       "name": "click_wrong",
-      "t": 73.333
+      "t": 72.273
     },
     {
       "name": "wrong",
-      "t": 74.844
+      "t": 73.775
     },
     {
       "name": "click_correct",
-      "t": 86.86
+      "t": 85.785
     },
     {
       "name": "passed",
-      "t": 88.372
+      "t": 87.278
     },
     {
       "name": "click_ask",
-      "t": 94.387
+      "t": 93.255
     },
     {
       "name": "question",
-      "t": 95.897
+      "t": 94.742
     },
     {
       "name": "click_answer",
-      "t": 101.927
+      "t": 101.766
     },
     {
       "name": "answered",
-      "t": 103.425
+      "t": 103.254
     },
     {
       "name": "click_finish",
-      "t": 109.289
+      "t": 109.103
     },
     {
       "name": "done",
-      "t": 109.452
+      "t": 109.257
     },
     {
       "name": "guard_ready",
-      "t": 111.42
+      "t": 111.216
     },
     {
       "name": "click_guard_bad",
-      "t": 116.943
+      "t": 121.587
     },
     {
       "name": "guard_blocked",
-      "t": 117.933
+      "t": 122.57
     },
     {
       "name": "click_guard_good",
-      "t": 124.092
+      "t": 123.852
     },
     {
       "name": "guard_passed",
-      "t": 125.1
+      "t": 124.243
+    },
+    {
+      "name": "goto_manager_qr",
+      "t": 126.946
     },
     {
       "name": "qr_ready",
-      "t": 130.709
+      "t": 130.747
+    },
+    {
+      "name": "goto_worker_zh",
+      "t": 137.362
     },
     {
       "name": "zh_worker_ready",
-      "t": 139.9
+      "t": 139.912
     },
     {
       "name": "click_listen",
-      "t": 139.939
+      "t": 139.934
     },
     {
       "name": "polly_notice",
-      "t": 142.384
+      "t": 141.869
+    },
+    {
+      "name": "goto_home_arch",
+      "t": 147.198
     },
     {
       "name": "arch_ready",
-      "t": 149.468
+      "t": 149.381
     },
     {
       "name": "endcard",
-      "t": 162.46
+      "t": 162.941
     },
     {
       "name": "end",
-      "t": 171.265
+      "t": 175.629
     }
   ]
 }

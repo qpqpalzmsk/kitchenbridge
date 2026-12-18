@@ -189,6 +189,10 @@ export default function DemoPage() {
     if (!task || !questions.length) return;
     setBusy("wrong");
     setError(null);
+    // "Wrong answer caught in X s" = the real detection latency: from submitting the wrong answer
+    // to the re-explanation coming back (measured here, includes live model/network latency).
+    // (A separate "Elapsed" clock keeps counting from Start.)
+    const wrongSubmittedAt = Date.now();
     // Server picks one wrong option for Q1 and the correct ones for the rest, then grades.
     // The browser never knows the answer key — options come back shuffled for the retry.
     const res = await apiSend<{ task: TaskRecord; result: ReadbackResult }>(`/api/tasks/${task.id}/readback`, "POST", {
@@ -204,11 +208,7 @@ export default function DemoPage() {
       if (res.result.passed) {
         setStep("passed");
       } else {
-        if (startedAt) {
-          const ms = Date.now() - startedAt;
-          setDetectedMs(ms);
-          setElapsedMs(ms);
-        }
+        setDetectedMs(Date.now() - wrongSubmittedAt);
         setSelections({});
         setStep("wrong");
       }

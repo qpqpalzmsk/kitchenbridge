@@ -1,0 +1,73 @@
+{
+  "base": "https://kitchenbridge.amplify.app",
+  "scans": [
+    {
+      "where": "home_ready",
+      "at": 1.23,
+      "leaks": [],
+      "koLabel": "한국어"
+    },
+    {
+      "where": "home_scenarios",
+      "at": 28.71,
+      "leaks": [],
+      "koLabel": "한국어"
+    },
+    {
+      "where": "manager_typed_edit",
+      "at": 33.21,
+      "leaks": [],
+      "koLabel": "한국어"
+    },
+    {
+      "where": "demo_step1_clarify",
+      "at": 45.99,
+      "leaks": [],
+      "koLabel": "한국어"
+    },
+    {
+      "where": "demo_step2_checklist",
+      "at": 66.28,
+      "leaks": [],
+      "koLabel": "한국어"
+    },
+    {
+      "where": "demo_step3_wrong",
+      "at": 73.78,
+      "leaks": [],
+      "koLabel": "한국어"
+    },
+    {
+      "where": "demo_step4_passed",
+      "at": 88.42,
+      "leaks": [],
+      "koLabel": "한국어"
+    },
+    {
+      "where": "demo_guard_blocked",
+      "at": 122.57,
+      "leaks": [],
+      "koLabel": "한국어"
+    },
+    {
+      "where": "manager_qr",
+      "at": 130.75,
+      "leaks": [],
+      "koLabel": "한국어"
+    },
+    {
+      "where": "worker_zh",
+      "at": 139.91,
+      "leaks": [],
+      "koLabel": "한국어"
+    },
+    {
+      "where": "home_architecture",
+      "at": 149.38,
+      "leaks": [],
+      "koLabel": "한국어"
+    }
+  ],
+  "demo_timer_text": "⏱ Wrong answer caught 27.5s",
+  "polly_notice_text": "Playing Amazon Polly (cmn-CN)"
+}

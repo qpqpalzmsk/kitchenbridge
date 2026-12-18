@@ -1,5 +1,5 @@
 {
-  "base": "http://127.0.0.1:39511",
+  "base": "http://127.0.0.1:56589",
   "ui_lang": "en",
   "screenshots": [
     "en-01-home-desktop-1440.png",
@@ -142,7 +142,7 @@
     {
       "name": "한국어 toggle switches the UI to Korean",
       "ok": true,
-      "detail": "http://127.0.0.1:39511/?ui=ko"
+      "detail": "http://127.0.0.1:56589/?ui=ko"
     },
     {
       "name": "home KO shows the Korean scenario source",
@@ -152,7 +152,7 @@
     {
       "name": "?ui=ko is reflected in the URL",
       "ok": true,
-      "detail": "http://127.0.0.1:39511/?ui=ko"
+      "detail": "http://127.0.0.1:56589/?ui=ko"
     },
     {
       "name": "UI language toggle does NOT reset the data (same task ids/status)",
@@ -162,7 +162,7 @@
     {
       "name": "EN toggle switches the UI back to English",
       "ok": true,
-      "detail": "http://127.0.0.1:39511/?ui=en"
+      "detail": "http://127.0.0.1:56589/?ui=en"
     },
     {
       "name": "S2 shows English unit ambiguity (box)",
@@ -382,7 +382,7 @@
     {
       "name": "wrong answer detected within 15 seconds (EN demo)",
       "ok": true,
-      "detail": "⏱ Wrong answer caught 1.1s"
+      "detail": "⏱ Wrong answer caught 0.0s"
     },
     {
       "name": "wrong-answer explanation has an English gloss",
@@ -527,7 +527,7 @@
     {
       "name": "per-worker row names the demo worker (no Hangul)",
       "ok": true,
-      "detail": "Sent at\n02:11:23\nChecklist progress\n0/2 items checked\nPer-worker understanding · completion\nNguyễn Văn A (demo)\nVI\nUnder"
+      "detail": "Sent at\n02:21:43\nChecklist progress\n0/2 items checked\nPer-worker understanding · completion\nNguyễn Văn A (demo)\nVI\nUnder"
     },
     {
       "name": "AWS trace card is English & honest (deterministic EN parse, deterministic translation)",
@@ -702,7 +702,7 @@
     {
       "name": "checks record who & when (worker_id + at)",
       "ok": true,
-      "detail": "{\"task-1\": {\"worker_id\": \"vi-756323a9\", \"at\": \"2026-12-18T17:11:35.464Z\"}, \"task-2\": {\"worker_id\": \"vi-756323a9\", \"at\": \"2026-12-18T17:11:35.748Z\"}, \"task-3\": {\"worker_id\": \"vi-756323a9\", \"at\": \"2026-"
+      "detail": "{\"task-1\": {\"worker_id\": \"vi-5f53672a\", \"at\": \"2026-12-18T17:21:56.073Z\"}, \"task-2\": {\"worker_id\": \"vi-5f53672a\", \"at\": \"2026-12-18T17:21:56.355Z\"}, \"task-3\": {\"worker_id\": \"vi-5f53672a\", \"at\": \"2026-"
     },
     {
       "name": "vi listen shows device-voice / honest fallback notice (EN)",
@@ -862,7 +862,7 @@
     {
       "name": "mobile: wrong answer detected within 15s",
       "ok": true,
-      "detail": "⏱ Wrong answer caught 0.4s"
+      "detail": "⏱ Wrong answer caught 0.0s"
     },
     {
       "name": "demo mobile EN has no horizontal overflow",
@@ -952,7 +952,7 @@
     {
       "name": "?ui=ko renders the Korean UI with Korean scenario source",
       "ok": true,
-      "detail": "http://127.0.0.1:39511/?ui=ko"
+      "detail": "http://127.0.0.1:56589/?ui=ko"
     },
     {
       "name": "KO mode manager shows Korean ambiguity questions + KO lines",
@@ -976,10 +976,10 @@
     }
   ],
   "timer": {
-    "text": "⏱ Wrong answer caught 1.1s",
-    "seconds": 1.1,
-    "mobile_text": "⏱ Wrong answer caught 0.4s",
-    "mobile_seconds": 0.4
+    "text": "⏱ Wrong answer caught 0.0s",
+    "seconds": 0.0,
+    "mobile_text": "⏱ Wrong answer caught 0.0s",
+    "mobile_seconds": 0.0
   },
   "hangul_scans": [
     {
