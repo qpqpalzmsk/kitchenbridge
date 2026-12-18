@@ -95,3 +95,16 @@ The UI was switched to **English by default with a header `EN | 한국어` switc
   - Demo seed state restored after verification: `POST /api/demo/reset` → 4 tasks (`needs_clarification`, `needs_clarification`, `blocked`, `completed`), `unit_dict: 0`, 0 questions.
 - Local tests for this change: `npx tsc --noEmit` clean · `npm test` 19/19 · Playwright E2E **58/58 checks / 36 screenshots** (`screenshots/en-*.png`, report in `screenshots/e2e-report.json`).
 - Live screenshots: `screenshots/live-en-01-home-desktop.png`, `live-en-01b-home-ko-toggle-desktop.png`, `live-en-05-demo-step1-clarify-desktop.png`, `live-en-06-demo-step2-vi-checklist-desktop.png`, `live-en-07-demo-wrong-detected-desktop.png`, `live-en-10-demo-done-desktop.png`, `live-en-11-demo-guard-blocked-desktop.png`, `live-en-14-manager-understood-desktop.png`, `live-en-16-worker-vi-mobile.png`.
+
+## Scenario A global menu swap (뼈구이 → 갈비 / Galbi) — 2026-12-18 23:20–23:30 KST
+
+The Scenario A demo menu was replaced with the globally familiar K-BBQ menu **갈비 (Galbi)** — source `갈비 5kg 냉동고에서 꺼내서 찬물에 해동하고, 양념 재료는 적당히 넣어서 30분 재워. 그다음 1인분씩 소분해서 냉장고 1층에 넣어 둬. 화기 조심하고 손 씻고.` — with translations vi `sườn nướng`, zh `烤排骨`, EN `galbi` and the clarification preset/note `갈비 1kg당 양념 100g` → EN gloss "100 g of seasoning per 1 kg of galbi". `grep -rn "뼈구이"` over the project source/tests/docs returns 0 matches.
+
+- GitHub `main` commit **`3a15908`** pushed (`qpqpalzmsk/kitchenbridge`).
+- Production deployment **`uw1iws2gi6`** SUCCEEDED (1m 15s; migrations 0 applied / 2 skipped; backend READY) — `aws amplifygen3 deploy --app kitchenbridge --env production --region ap-southeast-2`.
+- **Production DB reseed verified**: `POST https://kitchenbridge.amplify.app/api/demo/reset` → `galbi-thaw | 갈비 해동 · 양념 · 소분 | ['갈비 5kg 해동하기', '양념 재료 염지·재우기', '1인분씩 소분하기']`, `unit_dict: 0`, 0 occurrences of the old menu in `GET /api/state`.
+- **Live browser verification (EN default)**:
+  - `/` → Scenario A card `Galbi: thaw · marinate · portion`, Korean source `“갈비 5kg 냉동고에서 …”`, "Meaning in English: Take 5 kg of galbi (pork ribs) out of the freezer…"; `한국어` toggle → `갈비 해동 · 양념 · 소분`.
+  - `/manager?task=9f50df95-6571-4b5a-8f3a-28e7967dc747` → Scenario A `Galbi: thaw · marinate · portion`, source `갈비 5kg …`, recommendation `galbi 1 kg당 seasoning 100 g (recommended)`, task 1 `thaw galbi` / `KO: 갈비 5kg 해동하기` / item `galbi` / 5 kg.
+  - Live screenshots: `screenshots/live-galbi-01-home-desktop.png`, `live-galbi-01b-home-scenarioA-desktop.png`, `live-galbi-01c-home-ko-scenarioA-desktop.png`, `live-galbi-02-manager-s1-desktop.png`, `live-galbi-02b-manager-s1-tasks-desktop.png`.
+- Local tests for this change: `npx tsc --noEmit` clean · `npm test` 19/19 · Playwright E2E **60/60 checks / 36 screenshots** (`screenshots/en-*.png`, report `screenshots/e2e-report.json`).
