@@ -75,7 +75,7 @@ export const SafetyItemSchema = z.object({
 });
 export type SafetyItem = z.infer<typeof SafetyItemSchema>;
 
-export const AmbiguityKindSchema = z.enum(["unit", "time", "vague", "quantity"]);
+export const AmbiguityKindSchema = z.enum(["unit", "time", "vague", "quantity", "safety"]);
 export type AmbiguityKind = z.infer<typeof AmbiguityKindSchema>;
 
 export const AmbiguitySchema = z.object({

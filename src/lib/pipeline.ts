@@ -266,6 +266,30 @@ export async function clarifyTask(
     const task = record.structured.tasks.find((t) => t.id === amb.task_id);
     if (task) task.note_ko = task.note_ko ? `${task.note_ko} · ${answer}` : answer;
     record.audit.push({ at: now, event: "clarify.vague", detail: answer });
+  } else if (amb.kind === "safety") {
+    // Allergy warning whose allergen could not be identified → the manager names the allergen.
+    const allergen = answer.replace(/\s*(?:알레르기|알러지).*$/, "").trim();
+    if (!allergen) throw new PipelineError("invalid_answer", "알레르기 대상 재료를 입력해 주세요. 예: 땅콩");
+    const target = record.structured.safety.find((s) => s.kind === "allergy" && !s.allergen);
+    if (target) {
+      target.allergen = allergen;
+      target.text_ko = `${allergen} 알레르기 — ${allergen} 함유 재료·메뉴 절대 금지`;
+    } else {
+      record.structured.safety.push({
+        id: `safe-${record.structured.safety.length + 1}`,
+        kind: "allergy",
+        allergen,
+        text_ko: `${allergen} 알레르기 — ${allergen} 함유 재료·메뉴 절대 금지`,
+        detail_ko: answer,
+        original: answer,
+        mandatory_readback: true,
+      });
+    }
+    amb.resolved = true;
+    amb.answer = answer;
+    amb.resolution_ko = `${allergen} 알레르기`;
+    amb.resolved_at = now;
+    record.audit.push({ at: now, event: "clarify.safety", detail: allergen });
   } else if (amb.kind === "quantity") {
     const qm = answer.replace(/\s+/g, "").match(/^(\d+(?:\.\d+)?)([a-zA-Z가-힣]+)?$/);
     if (!qm) throw new PipelineError("invalid_answer", "수량을 숫자로 입력해 주세요. 예: 10인분");

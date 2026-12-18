@@ -6,7 +6,7 @@ import {
 } from "./bedrock";
 import { checkGrounding } from "./guard";
 import { ITEM_LEX, translateFreeText } from "./lexicon";
-import { parseInstruction, type ParseOptions } from "./parser";
+import { parseInstruction, extractNumbers, type ParseOptions } from "./parser";
 import { translateInstruction } from "./translate";
 import { verifyTranslation } from "./verify";
 import type { StructuredInstruction, Translation, WorkerLang } from "./schema";
@@ -44,10 +44,43 @@ export async function parseInstructionSmart(
       parser_note: "Bedrock 초안의 작업 수가 규칙 파서와 달라 규칙 기반 결과를 유지했습니다.",
     };
   }
+  // The LLM draft must line up with the deterministic tasks (same item at the same index)
+  // and its titles must be made only of words/numbers that appear in the Korean source.
+  const compactSource = sourceText.replace(/\s+/g, "");
+  const sourceNumbers = new Set(extractNumbers(sourceText));
+  const titleGrounded = (titleKo: string): boolean => {
+    const tokens = titleKo.split(/\s+/).map((t) => t.trim()).filter(Boolean);
+    if (!tokens.length) return false;
+    for (const tok of tokens) {
+      const nums = tok.match(/\d+(?:\.\d+)?/g);
+      if (nums) {
+        for (const n of nums) if (!sourceNumbers.has(n)) return false;
+        continue;
+      }
+      if (tok.length >= 2 && !compactSource.includes(tok)) return false;
+    }
+    return true;
+  };
+  const aligned = base.tasks.every((t, i) => {
+    const cand = g.candidate!.tasks[i];
+    const candItem = (cand.item ?? "").trim();
+    const baseItem = (t.item ?? "").trim();
+    if (candItem && baseItem && candItem !== baseItem) return false;
+    const title = (cand.title_ko ?? "").trim();
+    return !title || titleGrounded(title);
+  });
+  if (!aligned) {
+    return {
+      ...base,
+      parser: "bedrock+guard-fallback",
+      parser_note: "Bedrock 초안의 작업 제목이 원문과 어긋나거나 작업 순서가 달라 규칙 기반 결과를 유지했습니다.",
+    };
+  }
   const tasks = base.tasks.map((t, i) => ({
     ...t,
     title_ko: g.candidate!.tasks[i].title_ko || t.title_ko,
-    note_ko: t.note_ko ?? g.candidate!.tasks[i].note_ko ?? null,
+    // note_ko from the LLM is intentionally NOT merged (free-text LLM notes bypass the numeric guard).
+    note_ko: t.note_ko,
   }));
   return { ...base, tasks, parser: "bedrock", parser_note: "Bedrock 구조화 + 결정적 가드 통과" };
 }
@@ -60,9 +93,12 @@ export async function translateSmart(
   if (!isBedrockEnabled()) return det;
   const bed = await bedrockTranslate(structured, lang);
   if (!bed) return det;
-  const v = verifyTranslation(structured, bed);
+  // Safety texts always come from the deterministic translator — an LLM paraphrase
+  // could soften a prohibition ("Dùng đậu phộng thoải mái") and is never trusted here.
+  const merged: Translation = { ...bed, safety: det.safety };
+  const v = verifyTranslation(structured, merged);
   if (!v.ok) return det; // fail-closed: never show an unverified translation
-  return bed;
+  return merged;
 }
 
 // ------------------- worker question / manager answer ---------------------

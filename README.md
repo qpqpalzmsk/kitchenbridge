@@ -247,7 +247,7 @@ inline via the adapter), so AWS builds are unaffected.
 ## Tests
 
 ```bash
-npm test                          # tsx scripts/smoke-test.ts  → 10/10 passing
+npm test                          # tsx scripts/smoke-test.ts  → 13/13 passing
 python3 scripts/e2e_screenshots.py   # Playwright E2E (desktop 1440 + mobile 390) → 20 checks, 32 screenshots
 ```
 
@@ -264,6 +264,15 @@ python3 scripts/e2e_screenshots.py   # Playwright E2E (desktop 1440 + mobile 390
 8. Direct input: missing quantity and `한 바가지` become clarification questions (never invented).
 9. Seed state: 3 interactive scenarios + 1 completed card with passed confirmation and ticks.
 10. Verification failure blocks sending when a translation drops a number.
+11. **CTO-review regressions — safety**: allergy conflict inside one clause ("새우 알레르기 손님 있는데 새우 볶음밥 10인분 만들어"),
+    particle phrasing ("땅콩에 알레르기"), and an allergy mention with no recognisable allergen → `safety` clarification
+    blocks sending; answering the allergen re-runs conflict detection.
+12. **CTO-review regressions — parser**: `500g` stays 500 g (not "00g"), `120인분`, `6시 30분 전` becomes an
+    am/pm question with minute 30, `밤 12시` → `00:00`, `양파 2kg, 감자 3kg 썰어` → 2 tasks, `양파 썰고 감자 볶아` → 2 tasks.
+13. **CTO-review regressions — verifier & read-back**: `12 thùng (20 kg)` never satisfies expected `2`;
+    an allergy sentence without a prohibition ("Dùng đậu phộng thoải mái") fails; every read-back question has
+    3 options; converted-quantity distractors carry the same `(20 kg)` format; Scenario A's fire/hygiene
+    questions are distinct.
 
 **E2E coverage (`scripts/e2e_screenshots.py`)** — real browser against `next start`:
 
@@ -336,11 +345,13 @@ Notes:
 - `migrations/20261218114000_init_kitchenbridge.sql` is applied by `deploy`. It creates all tables with grants,
   RLS and policies (see below).
 - `DATA_BACKEND=amplify` is prepared (`src/lib/amplify-data.ts`) but the deployed UI still needs a sign-in step
-  so writes carry a member JWT (`KB_ACCESS_TOKEN`). Until that is wired, the preview can stay on the file store
-  (demo) while Bedrock/Polly routes are tested live.
+  so writes carry a member JWT (`KB_ACCESS_TOKEN`). Amplify SSR runs in a serverless environment where the plain
+  file store is not durable, so a hosted preview must set `DATA_BACKEND=amplify` (plus `KB_ACCESS_TOKEN` for the
+  first deploy) rather than relying on `.data/state.json`.
 - **Basic-plan backend pause:** Amplify Basic backends pause after **7 idle days**, 100 BCU-hours/month, or 1 GiB DB.
-  `/api/health` performs a real Data API query (`stores?select=id&limit=1`); schedule a daily GET on the
-  production health URL during judging (2027-01-16 → 02-12) to keep it awake. Check monthly BCU usage with
+  `/api/health` performs a real Data API query (`stores?select=id&limit=1`) — it needs `KB_ACCESS_TOKEN` because
+  RLS allows only store members; schedule a daily GET on the production health URL during judging
+  (2027-01-16 → 02-12) to keep it awake. Check monthly BCU usage with
   `aws amplifygen3 app get --app kitchenbridge`.
 
 ---
@@ -353,7 +364,7 @@ Notes:
 |---|---|---|
 | `stores` | id, name, default_worker_lang, created_by | members SELECT; creator INSERT; managers UPDATE |
 | `members` | store_id, user_id, display_name, role (`manager`/`worker`), lang | own row or manager; creator adds self as first manager; self updates name/lang (`role='worker'` check prevents self-escalation) |
-| `tasks` | store_id, created_by, source_text, structured jsonb, status, scenario_key | store members SELECT; managers INSERT/UPDATE/DELETE |
+| `tasks` | store_id, created_by, source_text, structured jsonb, status, scenario_key | store members SELECT; managers INSERT/DELETE; managers + members UPDATE (worker progress) |
 | `task_translations` | task_id, lang (`vi`/`zh`), title, steps/safety/readback jsonb, verified, engine | store members SELECT; managers write |
 | `confirmations` | task_id, member_name, lang, answers jsonb, passed, wrong_count, attempt | store members SELECT/INSERT (append-only) |
 | `questions` | task_id, member_name, lang, text_orig, text_ko, answer_ko, answer_translated, status | store members SELECT/INSERT/UPDATE |
@@ -447,7 +458,7 @@ kitchenbridge/
 │  └─ skill-proof/                     # raw CLI logs (environment versions, add-skill output)
 ├─ screenshots/                        # 32 real E2E screenshots (1440 / 390) + e2e-report.json
 ├─ scripts/
-│  ├─ smoke-test.ts                    # npm test — 10 core scenarios
+│  ├─ smoke-test.ts                    # npm test — 13 scenarios incl. CTO-review regressions
 │  ├─ e2e_screenshots.py               # Playwright E2E + screenshot capture
 │  └─ build.sh                         # split-phase build for memory-constrained sandboxes
 └─ src/
@@ -476,12 +487,51 @@ kitchenbridge/
 
 ---
 
+## CTO code review (Claude) — 2026-12-18
+
+A CTO review of the full MVP code (parser, guard, verifier, read-back, pipeline, RLS migration, AI adapters,
+Amplify config) was run on claude.ai; the verbatim findings and how each was handled are recorded in
+[`docs/cto-review-claude-2026-12-18.md`](docs/cto-review-claude-2026-12-18.md).
+
+**Fixed in code (with regression tests 11–13):**
+
+- same-clause allergy conflict was skipped when the clause also mentioned "알레르기" → conflict detection no
+  longer exempts such clauses (Scenario C works without a comma too);
+- allergen phrasing with a particle ("땅콩에 알레르기") missed; allergen list extended (오징어·고등어·돼지고기·닭고기·쇠고기·잣·조개류 등);
+  an unspecified allergy could pass silently → now produces a blocking `safety` clarification question;
+- Bedrock merge: LLM `note_ko` is no longer used, LLM titles must be aligned by item and made only of source words,
+  and safety texts are always taken from the deterministic translator;
+- verifier substring matching ("2" matched "12"/"20") → token-boundary matching; allergy translations must also
+  contain a prohibition (KHÔNG / 禁止);
+- parser: `500g` → `500 g` (was "00g"), `120인분`, `6시 30분 전` (minutes), `밤 12시` → `00:00`,
+  location only when it is a destination (not "냉동고에서 꺼내서"), multi-quantity / multi-action clauses split
+  into separate tasks, Korean-numeral boundary ("네모" is not 4모), safety/warning clauses no longer leak into items;
+- read-back: wrong quantity options mirror the `(20 kg)` converted format, single-task action questions padded to
+  3 options, safety prompts differentiated by kind;
+- RLS migration: creator can read their store row (first-store bootstrap), workers can update task progress
+  (member update policy), confirmations append-only with `ignore-duplicates` upsert removed, spoof-able
+  `member_id`/`actor` checks added, question edits limited to owner/manager;
+- Amplify: Polly enabled only by `POLLY_REGION`, Bedrock 25 s timeout before deterministic fallback,
+  `/api/health` explains the `KB_ACCESS_TOKEN` requirement.
+
+**Documented, not yet implemented (see Limitations):** server-side grading & auth, serverless persistence for
+Amplify preview (`DATA_BACKEND=amplify`), per-user JWT, per-worker confirmations.
+
 ## Limitations & roadmap
 
 - **AWS account not connected yet** — live Amplify URL, Bedrock/Polly live calls, and real Data API persistence
   are prepared but not yet deployed (see `docs/agent-toolkit-proof.md` §4).
-- **Production auth UI** — the deployed `DATA_BACKEND=amplify` path needs sign-in to obtain a member JWT
-  (`KB_ACCESS_TOKEN`); demo mode uses the local file store.
+- **Demo mode has no authentication** (and the demo is meant to run locally). Read-back `correct` answers are
+  part of the demo state and grading calls are unauthenticated — the production path needs Amplify Auth sign-in,
+  server-side grading and per-user JWTs before exposure to real stores.
+- **Amplify SSR is serverless** — a plain file store (`.data/state.json`) is not durable there. For a hosted
+  preview use `DATA_BACKEND=amplify`; the single `KB_ACCESS_TOKEN` stands in for a signed-in member until the
+  Auth UI is wired, and `/api/health` keeps the Basic backend awake only when that token is set.
+- **Per-worker confirmation** — a passed read-back by one worker marks the card `이해 확인됨`; tracking a separate
+  confirmation per worker/language is a next migration. Confirmations are append-only; `passed` is computed by
+  the server code today, not by a DB function.
+- **Worker task updates** — the member update policy lets a worker write the whole `tasks` row (read-back, ticks,
+  status); splitting worker progress into its own table keeps `source_text` manager-only (TODO in the migration).
 - **Transcribe voice pipeline** (S3 upload → job → poll) is Week 3 scope; text input is always available.
 - **Deterministic translations** cover the demo vocabulary and common kitchen phrases; unknown words stay in
   Korean (with the original clause shown) — the Bedrock adapter replaces this when configured.

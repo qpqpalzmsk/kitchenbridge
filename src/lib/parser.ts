@@ -1,3 +1,4 @@
+import { ITEM_LEX } from "./lexicon";
 import {
   AmbiguitySchema,
   DeadlineSchema,
@@ -14,9 +15,6 @@ import {
   type TaskItem,
   type UnitDictEntry,
 } from "./schema";
-import { ITEM_LEX } from "./lexicon";
-
-const LEX_KEYS = new Set(Object.keys(ITEM_LEX));
 
 // ---------------------------------------------------------------------------
 // KitchenBridge — deterministic Korean instruction parser
@@ -77,32 +75,55 @@ export const NUM_KO: Record<string, number> = {
   열: 10,
 };
 
-const NUM_TOKENS = "\\d{1,2}(?:\\.\\d+)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열";
+const KO_NUMS = "한|두|세|네|다섯|여섯|일곱|여덟|아홉|열";
+const NUM_TOKENS = `\\d+(?:\\.\\d+)?|${KO_NUMS}`;
+const DEADLINE_NUM = `\\d{1,2}|${KO_NUMS}`;
 
 const UNIT_TOKENS =
-  "kg|kg|g|ml|mL|L|리터|박스|봉지|솥|인분|개|모|줄|판|바가지|꼬집|줌|스푼|컵|포|망|통|케이스|덩이|쪽|대|마리|근";
+  "kg|g|ml|mL|L|리터|박스|봉지|솥|인분|개|모|줄|판|바가지|꼬집|줌|스푼|컵|포|망|통|케이스|덩이|쪽|대|마리|근";
 
+// Longer entries first so "조개류" wins over "조개", "땅콩" over "콩", etc.
+// (overlap between matches is rejected in detectSafety)
 export const ALLERGEN_WORDS = [
   "땅콩",
-  "새우",
-  "게",
-  "우유",
-  "유제품",
+  "견과류",
+  "아몬드",
+  "호두",
+  "잣",
+  "대두",
+  "콩",
+  "밀가루",
+  "밀",
   "계란",
   "달걀",
-  "밀",
-  "호두",
-  "견과류",
+  "난류",
+  "우유",
+  "유제품",
+  "치즈",
+  "버터",
   "생선",
+  "고등어",
+  "연어",
+  "참치",
+  "조개류",
   "조개",
+  "게",
+  "새우",
+  "오징어",
+  "문어",
+  "낙지",
   "복숭아",
   "토마토",
   "메밀",
   "참깨",
-  "대두",
-  "콩",
   "아황산",
-];
+  "돼지고기",
+  "닭고기",
+  "쇠고기",
+  "소고기",
+  "키위",
+  "바나나",
+].sort((a, b) => b.length - a.length);
 
 const VAGUE_REGEX = /(적당히|적당량|조금|약간|넉넉하게|넉넉히|알맞게|대충|알아서|기호에\s*맞게)/g;
 
@@ -119,6 +140,8 @@ const PREP_ACTIONS = new Set([
   "prepare",
   "cook",
 ]);
+
+const LOGISTICS_ACTIONS = new Set(["put_in", "take_out", "turn_on", "turn_off"]);
 
 type ActionDef = { code: string; ko: string; priority: number; re: RegExp };
 
@@ -144,9 +167,7 @@ const ACTIONS: ActionDef[] = [
 ];
 
 export interface ParseOptions {
-  /** suggestions shown to the manager for vague words */
   vagueSuggestions?: string[];
-  /** suggestions per unit term, e.g. { "박스": ["10kg", "20kg"] } */
   unitSuggestions?: Record<string, string[]>;
 }
 
@@ -155,10 +176,6 @@ export interface ParseOptions {
 function normalizeUnit(unit: string): string {
   if (unit === "mL") return "ml";
   return unit;
-}
-
-function stripSpaces(s: string): string {
-  return s.replace(/\s+/g, "");
 }
 
 function sentenceAround(text: string, index: number): string {
@@ -174,7 +191,7 @@ interface Clause {
   start: number;
 }
 
-function splitClauses(text: string): Clause[] {
+function splitRawClauses(text: string): Clause[] {
   const clauses: Clause[] = [];
   let start = 0;
   const push = (s: number, e: number) => {
@@ -232,18 +249,38 @@ interface RawQtyMatch {
 }
 
 function findQuantities(text: string): RawQtyMatch[] {
-  const re = new RegExp(`(${NUM_TOKENS})\\s*(${UNIT_TOKENS})(?:\\s*씩)?`, "g");
   const out: RawQtyMatch[] = [];
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) {
-    const value = parseNumToken(m[1]);
-    if (value === null) continue;
-    // Skip "6시" style time tokens and "30분" durations (handled separately)
-    const unit = normalizeUnit(m[2]);
-    if (unit === "시") continue;
+  const seen = new Set<number>();
+  const push = (m: RegExpExecArray, numIdx: number, unitIdx: number) => {
+    const value = parseNumToken(m[numIdx]);
+    if (value === null) return;
+    const unit = normalizeUnit(m[unitIdx]);
+    if (unit === "시") return;
+    if (seen.has(m.index)) return;
+    seen.add(m.index);
     out.push({ raw: m[0].trim(), value, unit, index: m.index });
-  }
-  return out;
+  };
+
+  // 1) Arabic digits: 5kg, 1.5L, 500g, 10인분, 1인분씩 ... (no 2-digit cap — "500g" must not become "00g")
+  const reDigit = new RegExp(
+    `(?<!\\d)(\\d+(?:\\.\\d+)?)\\s*(${UNIT_TOKENS})(?:\\s*씩)?(?![가-힣A-Za-z])`,
+    "g",
+  );
+  let m: RegExpExecArray | null;
+  while ((m = reDigit.exec(text)) !== null) push(m, 1, 2);
+
+  // 2) Korean numeral + space + unit: "두 박스", "한 솥", "한 바가지" (requires the space so "네모" is never 4모)
+  const reKoSpaced = new RegExp(
+    `(?<![가-힣])(${KO_NUMS})\\s+(${UNIT_TOKENS})(?:\\s*씩)?(?![가-힣A-Za-z])`,
+    "g",
+  );
+  while ((m = reKoSpaced.exec(text)) !== null) push(m, 1, 2);
+
+  // 3) Compact Korean counters that are idiomatic without a space: 한개, 두인분 ...
+  const reKoCompact = new RegExp(`(?<![가-힣])(${KO_NUMS})(개|인분|명)`, "g");
+  while ((m = reKoCompact.exec(text)) !== null) push(m, 1, 2);
+
+  return out.sort((a, b) => a.index - b.index);
 }
 
 // ------------------------------ deadlines ----------------------------------
@@ -258,24 +295,34 @@ interface RawDeadlineMatch {
   index: number;
 }
 
+function to24h(hour: number, minute: number, ampm: string | null): number | null {
+  if (["오전", "아침", "새벽"].includes(ampm ?? "")) return (hour === 12 ? 0 : hour) * 60 + minute;
+  if (ampm === "밤" && hour === 12) return 0 * 60 + minute; // 밤 12시 = 자정
+  if (["오후", "점심", "저녁", "밤"].includes(ampm ?? "")) return (hour < 12 ? hour + 12 : hour) * 60 + minute;
+  return null;
+}
+
 function findDeadlines(text: string): RawDeadlineMatch[] {
-  const re = new RegExp(`(오전|오후|아침|점심|저녁|밤|새벽)?\\s*(${NUM_TOKENS})\\s*시(?!간)\\s*(반)?\\s*(전|까지|쯤|에)?`, "g");
+  // Also accepts minutes: "6시 30분 전" / "6시 반"
+  const re = new RegExp(
+    `(오전|오후|아침|점심|저녁|밤|새벽)?\\s*(${DEADLINE_NUM})\\s*시(?!간)\\s*(?:(\\d{1,2})\\s*분|(반))?\\s*(전|까지|쯤|에)?`,
+    "g",
+  );
   const out: RawDeadlineMatch[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
     const hour = parseNumToken(m[2]);
     if (hour === null || hour < 1 || hour > 24) continue;
     const ampm = m[1] ?? null;
-    const minute = m[3] === "반" ? 30 : 0;
+    const minute = m[3] ? Number(m[3]) : m[4] === "반" ? 30 : 0;
+    if (minute > 59) continue;
     const needsAmPm = !ampm && hour <= 12;
     let time: string | null = null;
     if (!needsAmPm) {
-      let h = hour;
-      if (ampm) {
-        if (["오전", "아침", "새벽"].includes(ampm)) h = hour === 12 ? 0 : hour;
-        else h = hour < 12 ? hour + 12 : hour;
-      }
-      time = `${String(h).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+      const totalMin = to24h(hour, minute, ampm) ?? hour * 60 + minute;
+      const h = Math.floor((totalMin % 1440) / 60);
+      const mm = totalMin % 60;
+      time = `${String(h).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
     }
     out.push({ raw: m[0].trim(), hour, minute, ampm, needsAmPm, time, index: m.index });
   }
@@ -287,7 +334,7 @@ function findDurations(text: string): { raw: string; index: number }[] {
   const out: { raw: string; index: number }[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
-    // "6시 30분" is part of a deadline, not a duration
+    // "6시 30분" belongs to a deadline, not a duration
     const before = text.slice(Math.max(0, m.index - 8), m.index);
     if (/시\s*$/.test(before)) continue;
     out.push({ raw: m[0].trim(), index: m.index });
@@ -299,17 +346,23 @@ function findDurations(text: string): { raw: string; index: number }[] {
 
 const STORAGE_WORDS = ["보온밥솥", "냉장고", "냉동고", "싱크대", "조리대", "선반", "창고", "워머", "오븐", "튀김기"];
 
-function findLocation(text: string): string | null {
+function findLocation(text: string): { location: string; index: number } | null {
   for (const w of STORAGE_WORDS) {
     const m = text.match(new RegExp(`${w}\\s*(?:(\\d+)\\s*(층|번|칸))?`));
-    if (m) return m[2] ? `${w} ${m[1]}${m[2]}` : w;
+    if (m && m.index !== undefined) {
+      return { location: m[2] ? `${w} ${m[1]}${m[2]}` : w, index: m.index };
+    }
   }
   const m2 = text.match(/(\d+)\s*(층)\s*(?:에|으로|로)?/);
-  if (m2) return `${m2[1]}층`;
+  if (m2 && m2.index !== undefined) return { location: `${m2[1]}층`, index: m2.index };
   return null;
 }
 
 // ------------------------------ safety -------------------------------------
+
+function overlap(used: [number, number][], start: number, end: number): boolean {
+  return used.some(([s, e]) => start < e && end > s);
+}
 
 export function detectSafety(source: string, offset = 0): SafetyItem[] {
   const items: SafetyItem[] = [];
@@ -334,25 +387,32 @@ export function detectSafety(source: string, offset = 0): SafetyItem[] {
     });
   };
 
-  // Allergy — find allergen next to "알레르기/알러지"
+  // Allergy — allergen next to "알레르기/알러지" in either order:
+  //   "땅콩 알레르기", "땅콩에 알레르기", "알레르기 있는 땅콩"
+  const used: [number, number][] = [];
   for (const allergen of ALLERGEN_WORDS) {
-    // lookbehind prevents "콩" from matching inside "땅콩"
-    const re = new RegExp(`(?<![가-힣])${allergen}\\s*(?:알레르기|알러지)`);
-    const m = re.exec(source);
-    if (m) {
-      const detail = sentenceAround(source, m.index);
-      add(
-        "allergy",
-        m[0],
-        `${allergen} 알레르기 — ${allergen} 함유 재료·메뉴 절대 금지`,
-        allergen,
-      );
-      void detail;
-    }
+    // (a) allergen (에/는 optional) + 알레르기
+    const reA = new RegExp(`(?<![가-힣])${allergen}(?:\\s*(?:에|는|도))?\\s*(?:알레르기|알러지)`);
+    const mA = reA.exec(source);
+    // (b) 알레르기 ... allergen within a short window (same sentence fragment)
+    const reB = new RegExp(`(?:알레르기|알러지)[^.,\\n]{0,14}?(?<![가-힣])${allergen}(?![가-힣])`);
+    const mB = reB.exec(source);
+    const m = mA ?? mB;
+    if (!m) continue;
+    const start = m.index;
+    const end = m.index + m[0].length;
+    if (overlap(used, start, end)) continue;
+    used.push([start, end]);
+    add(
+      "allergy",
+      m[0].replace(/\s+/g, " ").trim(),
+      `${allergen} 알레르기 — ${allergen} 함유 재료·메뉴 절대 금지`,
+      allergen,
+    );
   }
   if (/알레르기|알러지/.test(source) && !items.some((i) => i.kind === "allergy")) {
     const idx = source.search(/알레르기|알러지/);
-    add("allergy", sentenceAround(source, idx), "알레르기 주의 — 원문 확인 필요", null);
+    add("allergy", sentenceAround(source, idx), "알레르기 주의 — 원문에서 재료를 특정하지 못했습니다 (점주 확인 필요)", null);
   }
 
   const rules: { kind: SafetyItem["kind"]; re: RegExp; text: string }[] = [
@@ -378,9 +438,9 @@ function cleanItemText(raw: string): string | null {
     "",
   );
   t = t.replace(/^(?:은|는|이|가|을|를)\s*/g, "");
-  const stop = new Set(["좀", "잘", "다", "더", "모두", "전부", "각각", "다시", "곧", "빨리", "천천히", "조금", "매우", "아주"]);
+  const stop = new Set(["좀", "잘", "다", "더", "모두", "전부", "각각", "다시", "곧", "빨리", "천천히", "조금", "매우", "아주", "데", "니까", "위해", "해서", "있는데", "있으니까"]);
   const stripParticle = (tok: string): string => {
-    if (LEX_KEYS.has(tok)) return tok; // 뼈구이, 오이 ... are words, not particles
+    if (Object.prototype.hasOwnProperty.call(ITEM_LEX, tok)) return tok; // 뼈구이, 오이 ... are words, not particles
     if (tok.length <= 2) return tok;
     if (tok.endsWith("구이")) return tok;
     return tok.replace(/(?:은|는|이|가|을|를|에서|으로|로|에|의)$/, "");
@@ -404,8 +464,87 @@ export function stripSafetyFragments(clause: string): string {
     .replace(/(?:화기|가스|불)\s*(?:조심|주의)(?:하고|해|해요|해서|하세요|할\s*것)?/g, " ")
     .replace(/손\s*(?:을\s*)?씻(?:고|어|어요|어라|어서|기)?/g, " ")
     .replace(/절대[^.!?]*?(?:안\s*돼(?:요)?|안\s*된다(?:고)?|안\s*됩니다|금지(?:야|입니다)?)/g, " ")
-    .replace(/알레르기\s*(?:손님|고객|있는|있으니까|있어서|있고|있다|있음|있어)?/g, " ")
+    .replace(/[가-힣A-Za-z0-9]+\s*(?:에|는|도)?\s*(?:알레르기|알러지)\s*(?:손님|고객|있는|있으니까|있어서|있고|있다|있음|있어)?\s*(?:이|가|은|는)?\s*(?:있는\s*)?/g, " ")
+    .replace(/(?:손님|고객)\s*(?:이|가|은|는|도)?\s*있(?:으니까|는데|어서|고|음|다|어)?/g, " ")
+    .replace(/알레르기|알러지/g, " ")
     .trim();
+}
+
+function allActionMatches(text: string): { code: string; ko: string; priority: number; index: number; text: string }[] {
+  const out: { code: string; ko: string; priority: number; index: number; text: string }[] = [];
+  for (const a of ACTIONS) {
+    a.re.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = a.re.exec(text)) !== null) {
+      out.push({ code: a.code, ko: a.ko, priority: a.priority, index: m.index, text: m[0] });
+    }
+  }
+  return out;
+}
+
+function hasAnyAction(text: string): boolean {
+  return ACTIONS.some((a) => {
+    a.re.lastIndex = 0;
+    return a.re.test(text);
+  });
+}
+
+/** "양파 썰고 감자 볶아" → two clauses; logistics verbs ("… 넣고", "… 꺼내서") do not split. */
+function splitMultiAction(c: Clause): Clause[] {
+  const matches = allActionMatches(c.text).sort((x, y) => x.index - y.index);
+  if (matches.length < 2) return [c];
+  const boundaries: number[] = [];
+  for (let i = 1; i < matches.length; i++) {
+    const prev = matches[i - 1];
+    const cur = matches[i];
+    if (LOGISTICS_ACTIONS.has(prev.code) || LOGISTICS_ACTIONS.has(cur.code)) continue;
+    const between = c.text.slice(prev.index + prev.text.length, cur.index);
+    const hasItem = Object.keys(ITEM_LEX).some((k) => between.includes(k)) || findQuantities(between).length > 0;
+    if (hasItem) boundaries.push(prev.index + prev.text.length);
+  }
+  if (!boundaries.length) return [c];
+  const parts: Clause[] = [];
+  let start = 0;
+  for (const b of boundaries) {
+    const raw = c.text.slice(start, b);
+    const trimmed = raw.trim();
+    if (trimmed) parts.push({ text: trimmed, start: c.start + start + raw.indexOf(trimmed) });
+    start = b;
+  }
+  const raw = c.text.slice(start);
+  const trimmed = raw.trim();
+  if (trimmed) parts.push({ text: trimmed, start: c.start + start + raw.indexOf(trimmed) });
+  return parts;
+}
+
+/** Merge item-only clauses into the next action clause ("양파 2kg, 감자 3kg 썰어") and split multi-action clauses. */
+function preprocessClauses(rawClauses: Clause[]): Clause[] {
+  const merged: Clause[] = [];
+  let pending: Clause | null = null;
+  for (const c of rawClauses) {
+    const taskText = stripSafetyFragments(c.text);
+    if (!taskText) continue; // pure safety fragment ("화기 조심하고", "손 씻고")
+    const hasAction = hasAnyAction(taskText);
+    const hasDeadline = findDeadlines(c.text).length > 0;
+    if (!hasAction && !hasDeadline) {
+      // Warning / prohibition clauses are never part of the next task's item name.
+      if (/알레르기|알러지|절대|금지|안\s*돼|내보내면/.test(c.text)) continue;
+      if (c.text.trim()) {
+        pending = pending ? { text: `${pending.text}, ${c.text}`, start: pending.start } : c;
+      }
+      continue;
+    }
+    if (hasAction && pending) {
+      merged.push({ text: `${pending.text}, ${c.text}`, start: pending.start });
+      pending = null;
+      continue;
+    }
+    merged.push(c);
+  }
+  if (pending) merged.push(pending);
+  const out: Clause[] = [];
+  for (const c of merged) out.push(...splitMultiAction(c));
+  return out;
 }
 
 // ------------------------------ main parse ---------------------------------
@@ -417,7 +556,7 @@ export function parseInstruction(
 ): StructuredInstruction {
   const source = sourceText.replace(/\r\n/g, "\n").trim();
   const safety = detectSafety(source);
-  const clauses = splitClauses(source);
+  const clauses = preprocessClauses(splitRawClauses(source));
 
   const tasks: TaskItem[] = [];
   const ambiguities: Ambiguity[] = [];
@@ -427,185 +566,221 @@ export function parseInstruction(
 
   let taskCounter = 0;
 
+  // Allergy warning without a recognisable allergen → ask the manager (fail-closed)
+  if (safety.some((s) => s.kind === "allergy" && !s.allergen)) {
+    ambiguities.push({
+      id: nextAmbId(),
+      kind: "safety",
+      task_id: null,
+      term: "알레르기",
+      item: null,
+      unit: null,
+      base_unit: null,
+      question_ko: "알레르기 주의 대상 재료가 무엇인가요? (원문에서 재료를 특정하지 못했습니다)",
+      suggestions: ALLERGEN_WORDS.slice(0, 5),
+      resolved: false,
+      answer: null,
+      resolution_ko: null,
+      resolved_at: null,
+    });
+  }
+
   for (const clause of clauses) {
     const taskText = stripSafetyFragments(clause.text);
     if (!taskText) continue;
 
-    // all action matches in this clause (on the original clause text)
-    const actionMatches: { code: string; ko: string; priority: number; index: number; text: string }[] = [];
-    for (const a of ACTIONS) {
-      a.re.lastIndex = 0;
-      let m: RegExpExecArray | null;
-      while ((m = a.re.exec(clause.text)) !== null) {
-        actionMatches.push({ code: a.code, ko: a.ko, priority: a.priority, index: m.index, text: m[0] });
-      }
-    }
-
+    const actionMatches = allActionMatches(clause.text);
     const deadlines = findDeadlines(clause.text);
-    const quantities = findQuantities(taskText);
+    const durations = findDurations(clause.text);
     const vagueMatches: { term: string; index: number }[] = [];
     for (const m of clause.text.matchAll(VAGUE_REGEX)) {
       vagueMatches.push({ term: m[0], index: m.index ?? 0 });
     }
-    const durations = findDurations(clause.text);
 
     // A clause with no kitchen action is not a task (it may carry a global deadline).
-    const realActions = actionMatches.filter((am) => {
-      // "손 씻" was already stripped; keep remaining actions
-      return true;
-    });
-    if (!realActions.length) {
+    if (!actionMatches.length) {
       globalDeadlines.push(...deadlines);
       continue;
     }
 
     // Main action = highest priority (prep actions win over logistics like 넣기/꺼내기)
-    realActions.sort((a, b) => a.priority - b.priority || a.index - b.index);
-    const main = realActions[0];
+    actionMatches.sort((a, b) => a.priority - b.priority || a.index - b.index);
+    const main = actionMatches[0];
 
-    // Where does the item name end? at the first quantity / vague word / action
-    const itemEnd = Math.min(
-      ...[quantities[0]?.index ?? Infinity, vagueMatches[0]?.index ?? Infinity, main.index].filter((n) => n !== undefined),
-    );
-    const itemRaw = taskText.slice(0, Number.isFinite(itemEnd) ? itemEnd : taskText.length);
-    const item = cleanItemText(itemRaw);
+    // Destination location only ("냉장고 2층에 넣고"), not an origin ("냉동고에서 꺼내서")
+    const locMatch = findLocation(clause.text);
+    let location: string | null = null;
+    if (locMatch) {
+      const after = clause.text.slice(locMatch.index + locMatch.location.length);
+      const isDestination = /(넣|담|두|놓|보관|올려|올리|채워|붓)/.test(after) || main.code === "put_in";
+      if (isDestination) location = locMatch.location;
+    }
+    const duration = durations.length ? durations[0].raw : null;
 
-    const id = `task-${++taskCounter}`;
-
-    // --- quantity ---
-    let quantity: Quantity | null = null;
-    let vagueForTask: string | null = null;
-    if (quantities.length) {
-      const q = quantities[0];
-      quantity = {
-        raw: q.raw,
-        value: q.value,
-        unit: q.unit,
-        clarified: false,
-        normalized: null,
-        span: { start: clause.start + q.index, end: clause.start + q.index + q.raw.length },
-      };
-      if (STORE_DEPENDENT_UNITS.includes(q.unit as (typeof STORE_DEPENDENT_UNITS)[number])) {
-        const entry = unitDict.find(
-          (e) => e.term === q.unit && (e.applies_to === item || e.applies_to === "*"),
-        );
-        if (entry) {
-          quantity.normalized = {
-            value: Math.round(q.value * entry.per_unit * 1000) / 1000,
-            unit: entry.base_unit,
-            note: `1${entry.term} = ${entry.per_unit}${entry.base_unit}`,
-          };
-        } else {
-          const base = UNIT_BASE[q.unit] ?? "개";
-          const suggestions = opts.unitSuggestions?.[q.unit] ?? [`10${base}`, `5${base}`, `20${base}`].filter((s, i, arr) => arr.indexOf(s) === i);
-          ambiguities.push({
-            id: nextAmbId(),
-            kind: "unit",
-            task_id: id,
-            term: q.unit,
-            item,
-            unit: q.unit,
-            base_unit: base,
-            question_ko: `${item ?? "이 품목"} 1${q.unit} = 몇 ${base}인가요? (매장마다 단위가 다릅니다)`,
-            suggestions,
-            resolved: false,
-            answer: null,
-            resolution_ko: null,
-            resolved_at: null,
-          });
-        }
-      } else {
-        quantity.normalized = { value: q.value, unit: q.unit, note: "" };
+    // --- quantities (a clause can contain several: "양파 2kg, 감자 3kg 썰어") ---
+    const quantities = findQuantities(taskText);
+    const segments: { text: string; qty: RawQtyMatch | null; offset: number }[] = [];
+    if (quantities.length <= 1) {
+      segments.push({ text: taskText, qty: quantities[0] ?? null, offset: 0 });
+    } else {
+      for (let i = 0; i < quantities.length; i++) {
+        const q = quantities[i];
+        const from = i === 0 ? 0 : quantities[i - 1].index + quantities[i - 1].raw.length;
+        const to = i === quantities.length - 1 ? taskText.length : q.index + q.raw.length;
+        const slice = taskText.slice(from, to).replace(/^[\s,]+/, "");
+        segments.push({ text: slice, qty: q, offset: from });
       }
     }
 
-    // --- vague word ---
-    for (const v of vagueMatches) {
-      if (vagueForTask) break;
-      vagueForTask = v.term;
-      const suggestions =
-        opts.vagueSuggestions && opts.vagueSuggestions.length
-          ? opts.vagueSuggestions
-          : ["1kg당 100g", "1kg당 50g", "한 주먹(약 30g)"];
-      ambiguities.push({
-        id: nextAmbId(),
-        kind: "vague",
-        task_id: id,
-        term: v.term,
+    for (const seg of segments) {
+      const id = `task-${++taskCounter}`;
+      const q = seg.qty;
+
+      // Where does the item name end inside this segment?
+      const qtyIdx = q ? seg.text.indexOf(q.raw) : -1;
+      const vagueInSeg = [...seg.text.matchAll(VAGUE_REGEX)].map((m) => m.index ?? Infinity);
+      const actionInSeg = allActionMatches(seg.text).map((a) => a.index);
+      const itemEndCandidates = [qtyIdx >= 0 ? qtyIdx : Infinity, vagueInSeg[0] ?? Infinity, actionInSeg[0] ?? Infinity];
+      const itemEnd = Math.min(...itemEndCandidates, seg.text.length);
+      const itemRaw = Number.isFinite(itemEnd) ? seg.text.slice(0, itemEnd) : seg.text;
+      // A deadline inside the same clause ("6시 30분 전에 끝내고 양파 썰어") is not part of the item name.
+      const itemNoDeadline = itemRaw.replace(
+        new RegExp(
+          `(?:오전|오후|아침|점심|저녁|밤|새벽)?\\s*(?:${DEADLINE_NUM})\\s*시(?!간)\\s*(?:(?:\\d{1,2})\\s*분|반)?\\s*(?:(?:전|까지|쯤)(?:에|까지)?|에)?\\s*(?:끝내(?:고|라|서|기)?)?`,
+          "g",
+        ),
+        " ",
+      );
+      const item = cleanItemText(itemNoDeadline);
+
+      // --- quantity ---
+      let quantity: Quantity | null = null;
+      if (q) {
+        quantity = {
+          raw: q.raw,
+          value: q.value,
+          unit: q.unit,
+          clarified: false,
+          normalized: null,
+          span: { start: clause.start + seg.offset + Math.max(0, qtyIdx), end: clause.start + seg.offset + Math.max(0, qtyIdx) + q.raw.length },
+        };
+        if (STORE_DEPENDENT_UNITS.includes(q.unit as (typeof STORE_DEPENDENT_UNITS)[number])) {
+          const entry = unitDict.find((e) => e.term === q.unit && (e.applies_to === item || e.applies_to === "*"));
+          if (entry) {
+            quantity.normalized = {
+              value: Math.round(q.value * entry.per_unit * 1000) / 1000,
+              unit: entry.base_unit,
+              note: `1${entry.term} = ${entry.per_unit}${entry.base_unit}`,
+            };
+          } else {
+            const base = UNIT_BASE[q.unit] ?? "개";
+            const suggestions = opts.unitSuggestions?.[q.unit] ?? [`10${base}`, `5${base}`, `20${base}`];
+            ambiguities.push({
+              id: nextAmbId(),
+              kind: "unit",
+              task_id: id,
+              term: q.unit,
+              item,
+              unit: q.unit,
+              base_unit: base,
+              question_ko: `${item ?? "이 품목"} 1${q.unit} = 몇 ${base}인가요? (매장마다 단위가 다릅니다)`,
+              suggestions,
+              resolved: false,
+              answer: null,
+              resolution_ko: null,
+              resolved_at: null,
+            });
+          }
+        } else {
+          quantity.normalized = { value: q.value, unit: q.unit, note: "" };
+        }
+      }
+
+      // --- vague word ---
+      let vagueForTask: string | null = null;
+      for (const v of vagueMatches) {
+        if (vagueForTask) break;
+        if (q && v.index >= clause.start + seg.offset && quantities.length > 1 && v.index < clause.start + seg.offset + seg.text.length) {
+          // keep only the vague word inside this segment when the clause was split
+        }
+        vagueForTask = v.term;
+        const suggestions =
+          opts.vagueSuggestions && opts.vagueSuggestions.length
+            ? opts.vagueSuggestions
+            : ["1kg당 100g", "1kg당 50g", "한 주먹(약 30g)"];
+        ambiguities.push({
+          id: nextAmbId(),
+          kind: "vague",
+          task_id: id,
+          term: v.term,
+          item,
+          unit: null,
+          base_unit: null,
+          question_ko: `‘${v.term}’ — 매장 기준 수량을 알려 주세요. (예: 1kg당 몇 g 또는 몇 ml)`,
+          suggestions,
+          resolved: false,
+          answer: null,
+          resolution_ko: null,
+          resolved_at: null,
+        });
+      }
+
+      // --- missing quantity ---
+      if (!quantity && !vagueForTask && PREP_ACTIONS.has(main.code)) {
+        ambiguities.push({
+          id: nextAmbId(),
+          kind: "quantity",
+          task_id: id,
+          term: "수량 없음",
+          item,
+          unit: null,
+          base_unit: null,
+          question_ko: `‘${item ?? main.ko}’ 작업의 수량이 원문에 없습니다. 몇 개/몇 인분인가요?`,
+          suggestions: [],
+          resolved: false,
+          answer: null,
+          resolution_ko: null,
+          resolved_at: null,
+        });
+      }
+
+      // --- deadline ---
+      let deadline: Deadline | null = null;
+      if (deadlines.length) {
+        const d = deadlines[0];
+        deadline = {
+          raw: d.raw,
+          hour: d.hour,
+          minute: d.minute,
+          time: d.time,
+          needs_am_pm: d.needsAmPm,
+          span: { start: clause.start + d.index, end: clause.start + d.index + d.raw.length },
+        };
+      }
+
+      const hazard_kinds = safety
+        .filter((s) => clause.text.includes(s.original) || clause.text.includes(s.original.split(" ")[0]))
+        .map((s) => s.kind);
+
+      const titleParts = [item, quantity?.raw ?? null, main.ko].filter(Boolean);
+      const title_ko = titleParts.join(" ");
+
+      tasks.push({
+        id,
+        title_ko,
         item,
-        unit: null,
-        base_unit: null,
-        question_ko: `‘${v.term}’ — 매장 기준 수량을 알려 주세요. (예: 1kg당 몇 g 또는 몇 ml)`,
-        suggestions,
-        resolved: false,
-        answer: null,
-        resolution_ko: null,
-        resolved_at: null,
+        action_ko: main.ko,
+        action_code: main.code,
+        quantity,
+        deadline,
+        duration_ko: duration,
+        location,
+        hazard_kinds,
+        note_ko: null,
+        source_clause: clause.text,
+        span: { start: clause.start, end: clause.start + clause.text.length },
       });
     }
-
-    // --- missing quantity ---
-    if (!quantity && !vagueForTask && PREP_ACTIONS.has(main.code)) {
-      ambiguities.push({
-        id: nextAmbId(),
-        kind: "quantity",
-        task_id: id,
-        term: "수량 없음",
-        item,
-        unit: null,
-        base_unit: null,
-        question_ko: `‘${item ?? main.ko}’ 작업의 수량이 원문에 없습니다. 몇 개/몇 인분인가요?`,
-        suggestions: [],
-        resolved: false,
-        answer: null,
-        resolution_ko: null,
-        resolved_at: null,
-      });
-    }
-
-    // --- deadline ---
-    let deadline: Deadline | null = null;
-    if (deadlines.length) {
-      const d = deadlines[0];
-      deadline = {
-        raw: d.raw,
-        hour: d.hour,
-        minute: d.minute,
-        time: d.time,
-        needs_am_pm: d.needsAmPm,
-        span: { start: clause.start + d.index, end: clause.start + d.index + d.raw.length },
-      };
-    }
-
-    // --- duration ---
-    const duration = durations.length ? durations[0].raw : null;
-
-    // --- location ---
-    const location = findLocation(clause.text);
-
-    // --- hazards mentioned in this clause ---
-    const hazard_kinds = safety
-      .filter((s) => clause.text.includes(s.original) || clause.text.includes(s.original.split(" ")[0]))
-      .map((s) => s.kind);
-
-    const titleParts = [item, quantity?.raw ?? null, main.ko].filter(Boolean);
-    const title_ko = titleParts.join(" ");
-
-    tasks.push({
-      id,
-      title_ko,
-      item,
-      action_ko: main.ko,
-      action_code: main.code,
-      quantity,
-      deadline,
-      duration_ko: duration,
-      location,
-      hazard_kinds,
-      note_ko: null,
-      source_clause: clause.text,
-      span: { start: clause.start, end: clause.start + clause.text.length },
-    });
   }
 
   // Apply global deadlines ("6시 전에 끝내고") to tasks without their own deadline
@@ -632,10 +807,11 @@ export function parseInstruction(
     if (!d || !d.needs_am_pm || d.time) continue;
     if (seenDeadlineRaws.has(d.raw)) continue;
     seenDeadlineRaws.add(d.raw);
-    const altSuffix = d.minute ? `:${String(d.minute).padStart(2, "0")}` : ":00";
+    const mm = String(d.minute ?? 0).padStart(2, "0");
     const pmHour = d.hour! < 12 ? d.hour! + 12 : d.hour!;
-    const amLabel = `${String(d.hour === 12 ? 0 : d.hour).padStart(2, "0")}${altSuffix}`;
-    const pmLabel = `${String(pmHour).padStart(2, "0")}${altSuffix}`;
+    const amHour = d.hour === 12 ? 0 : d.hour!;
+    const amLabel = `${String(amHour).padStart(2, "0")}:${mm}`;
+    const pmLabel = `${String(pmHour).padStart(2, "0")}:${mm}`;
     ambiguities.push({
       id: nextAmbId(),
       kind: "time",
@@ -676,8 +852,9 @@ export function recomputeConflicts(structured: StructuredInstruction): Structure
     for (const t of structured.tasks) {
       const haystacks = [t.item ?? "", t.title_ko, t.source_clause];
       const usesAllergen = haystacks.some((h) => h.includes(s.allergen!));
-      const isWarningClause = /알레르기|알러지/.test(t.source_clause);
-      if (usesAllergen && !isWarningClause) {
+      // NOTE: no exemption for clauses that also mention "알레르기" — a one-sentence
+      // instruction like "새우 알레르기 손님 있는데 새우 볶음밥 만들어" must block too.
+      if (usesAllergen) {
         conflicts.push({
           kind: "safety_conflict",
           allergen: s.allergen,
@@ -696,16 +873,13 @@ export function recomputeConflicts(structured: StructuredInstruction): Structure
 
 // ------------------------- re-apply unit dictionary -------------------------
 
-/** After the manager confirmed a unit, convert quantities across the instruction. */
 export function applyUnitDictToQuantity(
   quantity: Quantity | null,
   item: string | null,
   unitDict: UnitDictEntry[],
 ): Quantity | null {
   if (!quantity || !quantity.unit || quantity.value === null) return quantity;
-  const entry = unitDict.find(
-    (e) => e.term === quantity.unit && (e.applies_to === item || e.applies_to === "*"),
-  );
+  const entry = unitDict.find((e) => e.term === quantity.unit && (e.applies_to === item || e.applies_to === "*"));
   if (!entry) return quantity;
   return {
     ...quantity,
@@ -733,4 +907,4 @@ export function normalizeStructured(s: StructuredInstruction): StructuredInstruc
   return StructuredInstructionSchema.parse(s);
 }
 
-export { AmbiguitySchema, DeadlineSchema, QuantitySchema, SafetyItemSchema, TaskItemSchema, stripSpaces };
+export { AmbiguitySchema, DeadlineSchema, QuantitySchema, SafetyItemSchema, TaskItemSchema };

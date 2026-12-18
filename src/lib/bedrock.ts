@@ -44,6 +44,7 @@ export async function converseJson(system: string, user: string, maxTokens = 120
         messages: [{ role: "user", content: [{ text: user }] }],
         inferenceConfig: { maxTokens, temperature: 0.1 },
       }),
+      { abortSignal: AbortSignal.timeout(25_000) }, // timeout → caller falls back to the deterministic engine
     );
     const text = (res.output?.message?.content ?? [])
       .map((c) => ("text" in c && c.text ? c.text : ""))

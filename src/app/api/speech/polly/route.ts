@@ -30,7 +30,9 @@ export async function POST(req: Request) {
   }
   if (lang !== "zh") return jsonError("bad_request", "지원 언어는 zh(중국어)입니다.", 400);
 
-  const region = process.env.POLLY_REGION ?? process.env.AWS_REGION;
+  // Only POLLY_REGION turns Polly on — AWS_REGION is always set on Lambda/Amplify
+  // and would otherwise make it look configured even when Polly was never enabled.
+  const region = process.env.POLLY_REGION;
   if (!region) {
     return jsonError("polly_not_configured", "Polly가 아직 연결되지 않았습니다. 브라우저 Web Speech로 대체합니다.", 503, {
       fallback: "web_speech",

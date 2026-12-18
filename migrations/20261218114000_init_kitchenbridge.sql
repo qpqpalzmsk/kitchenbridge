@@ -63,8 +63,13 @@ create index stores_created_by_idx on public.stores (created_by);
 
 alter table public.stores enable row level security;
 
+-- The creator must be able to read the store row they just inserted (INSERT ... RETURNING
+-- and the members_insert_creator_or_manager check both read public.stores).
 create policy "stores_select_member" on public.stores for select
-  to authenticated using (private.is_store_member(id));
+  to authenticated using (
+    created_by = (select auth.uid())
+    or private.is_store_member(id)
+  );
 
 create policy "stores_insert_creator" on public.stores for insert
   to authenticated with check (created_by = (select auth.uid()));
@@ -192,10 +197,18 @@ create policy "tasks_update_manager" on public.tasks for update
   to authenticated using (private.is_store_manager(store_id))
   with check (private.is_store_manager(store_id));
 
+-- Workers also write to tasks: read-back confirmations, checklist ticks, status
+-- (sent → understood → completed). The row is still limited to their own store.
+-- TODO(next migration): split worker progress into its own table so source_text stays manager-only.
+create policy "tasks_update_member" on public.tasks for update
+  to authenticated using (private.is_store_member(store_id))
+  with check (private.is_store_member(store_id));
+
 create policy "tasks_delete_manager" on public.tasks for delete
   to authenticated using (private.is_store_manager(store_id));
 
-grant select, insert, update, delete on public.tasks to authenticated;
+grant select, insert, delete on public.tasks to authenticated;
+grant update (source_text, structured, status, scenario_key, created_at, updated_at) on public.tasks to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- task_translations  (per language: checklist steps, safety badges, readback)
@@ -293,6 +306,13 @@ create policy "confirmations_insert_member" on public.confirmations for insert
       select 1 from public.tasks t
       where t.id = task_id and private.is_store_member(t.store_id)
     )
+    and (
+      member_id is null
+      or exists (
+        select 1 from public.members m
+        where m.id = member_id and m.user_id = (select auth.uid())
+      )
+    )
   );
 
 grant select, insert on public.confirmations to authenticated;
@@ -336,17 +356,33 @@ create policy "questions_insert_member" on public.questions for insert
     )
   );
 
-create policy "questions_update_member" on public.questions for update
+create policy "questions_update_owner_or_manager" on public.questions for update
   to authenticated using (
     exists (
       select 1 from public.tasks t
-      where t.id = task_id and private.is_store_member(t.store_id)
+      where t.id = task_id
+        and private.is_store_member(t.store_id)
+        and (
+          private.is_store_manager(t.store_id)
+          or (member_id is not null and exists (
+            select 1 from public.members m
+            where m.id = member_id and m.user_id = (select auth.uid())
+          ))
+        )
     )
   )
   with check (
     exists (
       select 1 from public.tasks t
-      where t.id = task_id and private.is_store_member(t.store_id)
+      where t.id = task_id
+        and private.is_store_member(t.store_id)
+        and (
+          private.is_store_manager(t.store_id)
+          or (member_id is not null and exists (
+            select 1 from public.members m
+            where m.id = member_id and m.user_id = (select auth.uid())
+          ))
+        )
     )
   );
 
@@ -374,6 +410,10 @@ create policy "audits_select_manager" on public.audits for select
   to authenticated using (store_id is not null and private.is_store_manager(store_id));
 
 create policy "audits_insert_member" on public.audits for insert
-  to authenticated with check (store_id is not null and private.is_store_member(store_id));
+  to authenticated with check (
+    store_id is not null
+    and private.is_store_member(store_id)
+    and actor = (select auth.uid())
+  );
 
 grant select, insert on public.audits to authenticated;

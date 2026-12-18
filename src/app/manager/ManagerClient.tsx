@@ -30,6 +30,7 @@ const AMB_KIND_LABEL: Record<Ambiguity["kind"], string> = {
   time: "시각 확인",
   vague: "모호한 표현",
   quantity: "수량 확인",
+  safety: "알레르기 확인",
 };
 
 function gateTone(task: TaskRecord): "blocked" | "warn" | "ok" {

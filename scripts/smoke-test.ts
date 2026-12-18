@@ -285,6 +285,92 @@ async function main() {
     assert.throws(() => sendTask(r), (err: unknown) => err instanceof PipelineError && err.code === "blocked");
   });
 
+  await test("CTO review regressions: allergy conflicts in one clause, allergy phrasing, unspecified allergen", async () => {
+    // ① same clause without a comma: "새우 알레르기 … 새우 볶음밥 10인분 만들어"
+    const one = await createTaskRecord({ sourceText: "새우 알레르기 손님 있는데 새우 볶음밥 10인분 만들어", unitDict: [], parseOptions: {} });
+    assert.ok(one.structured.safety_conflicts.length > 0, "same-clause conflict must be detected");
+    assert.equal(one.status, "blocked");
+    assert.throws(() => sendTask(one), (err: unknown) => err instanceof PipelineError && err.code === "blocked");
+
+    // ② "땅콩에 알레르기 있는 손님" — particle between allergen and 알레르기
+    const two = parseInstruction("땅콩에 알레르기 있는 손님 있으니까 땅콩 볶음 10인분 만들어 놔");
+    assert.equal(two.safety.find((s) => s.kind === "allergy")?.allergen, "땅콩");
+    assert.ok(two.safety_conflicts.length > 0);
+
+    // ③ allergy mentioned but allergen not identifiable → clarification (fail-closed), not a silent pass
+    const rec = await createTaskRecord({ sourceText: "오늘 알레르기 손님 있으니까 양파 2kg 썰어서 냉장고에 넣어", unitDict: [], parseOptions: {} });
+    const safetyAmb = rec.structured.ambiguities.find((a) => a.kind === "safety");
+    assert.ok(safetyAmb, JSON.stringify(rec.structured.ambiguities));
+    assert.equal(rec.gate.can_send, false);
+    const clarified = (await clarifyTask(rec, [], safetyAmb!.id, "땅콩")).record;
+    assert.equal(clarified.structured.safety.find((s) => s.kind === "allergy")?.allergen, "땅콩");
+  });
+
+  await test("CTO review regressions: 500g / 120인분 / 6시 30분 / 밤 12시 / multi-task clauses", () => {
+    const g = parseInstruction("양념 500g 넣고 재워");
+    assert.equal(g.tasks[0].quantity?.value, 500);
+    assert.equal(g.tasks[0].quantity?.unit, "g");
+
+    const k = parseInstruction("김치찌개 120인분 끓여 놔");
+    assert.equal(k.tasks[0].quantity?.value, 120);
+
+    const t = parseInstruction("6시 30분 전에 끝내고 양파 2kg 썰어");
+    assert.equal(t.tasks[0].quantity?.value, 2);
+    assert.equal(t.tasks[0].item, "양파");
+    const timeAmb = t.ambiguities.find((a) => a.kind === "time");
+    assert.ok(timeAmb, JSON.stringify(t.ambiguities));
+    assert.equal(t.tasks[0].deadline?.time, null);
+    assert.equal(t.tasks[0].deadline?.minute, 30);
+
+    const night = parseInstruction("밤 12시까지 양파 썰어");
+    assert.equal(night.tasks[0].deadline?.time, "00:00");
+    assert.equal(night.tasks[0].item, "양파");
+
+    const multiQty = parseInstruction("양파 2kg, 감자 3kg 썰어");
+    assert.equal(multiQty.tasks.length, 2);
+    assert.deepEqual(multiQty.tasks.map((x) => [x.item, x.quantity?.value]), [["양파", 2], ["감자", 3]]);
+
+    const multiAct = parseInstruction("양파 썰고 감자 볶아");
+    assert.equal(multiAct.tasks.length, 2);
+    assert.deepEqual(multiAct.tasks.map((x) => x.action_ko), ["썰기", "볶기"]);
+  });
+
+  await test("CTO review regressions: verify token boundaries, prohibition wording, 3-option read-back", async () => {
+    const rec = await createTaskRecord({ sourceText: s2.source, unitDict: [], parseOptions: s2.parseOptions });
+    const out = await clarifyAll(rec, s2.presets);
+    let r = ackSafety(out.record);
+    const { verifyTranslation } = await import("../src/lib/verify");
+    // "12 thùng (20 kg)" must NOT satisfy the expected value 2
+    const badQty = structuredClone(r.translations!.vi);
+    badQty.steps[0].quantity_text = "12 thùng (20 kg)";
+    assert.equal(verifyTranslation(r.structured, badQty).ok, false);
+    // allergy sentence without a prohibition must NOT pass even though the allergen name is present
+    const badAl = structuredClone(r.translations!.vi);
+    const alIdx = badAl.safety.findIndex((x) => x.id === r.structured.safety.find((s) => s.kind === "allergy")!.id);
+    badAl.safety[alIdx].text = "Dùng đậu phộng thoải mái.";
+    assert.equal(verifyTranslation(r.structured, badAl).ok, false);
+    // every read-back question has 3 options, and converted-quantity distractors mirror the correct format
+    for (const lang of ["vi", "zh"] as const) {
+      for (const q of r.readback![lang]) {
+        assert.equal(q.options.length, 3, `${lang} ${q.id}`);
+        assert.ok(q.options.some((o) => o.id === q.correct));
+      }
+    }
+    const qtyQ = r.readback!.vi.find((q) => q.fact === "quantity")!;
+    assert.equal(qtyQ.options.every((o) => o.label.includes("(")), true, JSON.stringify(qtyQ.options));
+
+    // Scenario A: fire & hygiene questions are distinct and each has 3 options
+    const s1 = DEMO_SCENARIOS.find((x) => x.key === "galbi-thaw")!;
+    const rec1 = await createTaskRecord({ sourceText: s1.source, unitDict: [], parseOptions: s1.parseOptions });
+    const unclear = rec1.structured.ambiguities.find((a) => a.kind === "vague")!;
+    const c1 = ackSafety((await clarifyTask(rec1, [], unclear.id, s1.presets[0]?.answer ?? "뼈구이 1kg당 양념 100g")).record);
+    const viQ = c1.readback!.vi;
+    const safetyQs = viQ.filter((q) => q.is_safety);
+    assert.equal(safetyQs.length, 2);
+    assert.notEqual(safetyQs[0].prompt, safetyQs[1].prompt);
+    assert.equal(safetyQs.every((q) => q.options.length === 3), true);
+  });
+
   const failed = results.filter((r) => !r.ok);
   console.log(`\n${results.length - failed.length}/${results.length} tests passed`);
   if (failed.length) {

@@ -68,7 +68,11 @@ export async function amplifyHealthPing(): Promise<{ ok: boolean; detail: string
     await rest<unknown[]>("stores?select=id&limit=1");
     return { ok: true, detail: "Data API query ok (stores)" };
   } catch (err) {
-    return { ok: false, detail: err instanceof Error ? err.message : String(err) };
+    const msg = err instanceof Error ? err.message : String(err);
+    const hint = process.env.KB_ACCESS_TOKEN
+      ? ""
+      : " — RLS allows only store members; set KB_ACCESS_TOKEN (signed-in member JWT) so the ping counts as backend usage";
+    return { ok: false, detail: msg + hint };
   }
 }
 
@@ -353,7 +357,8 @@ export async function amplifySaveState(state: AppState): Promise<void> {
     for (const c of t.confirmations) {
       await rest("confirmations", {
         method: "POST",
-        prefer: merge("id"),
+        // confirmations is append-only (SELECT + INSERT grants only): ignore duplicates instead of upserting.
+        prefer: "resolution=ignore-duplicates,return=minimal",
         body: {
           id: c.id,
           task_id: t.id,

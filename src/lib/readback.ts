@@ -1,4 +1,4 @@
-import { translateItem, translateUnit } from "./lexicon";
+import { ACTION_LEX, lex, translateItem, translateUnit } from "./lexicon";
 import {
   formatDeadline,
   formatQuantity,
@@ -40,11 +40,25 @@ function wrWrongQuantityLabels(q: Quantity, lang: WorkerLang, count = 2): string
   if (q.value === null || !q.unit) return [];
   const baseValue: number = q.value;
   const unitTr = translateUnit(q.unit, lang);
+  // Mirror the correct option's format — including the "(20 kg)" converted part
+  // — so the right answer cannot be picked out by its shape alone.
+  const nm = q.normalized?.note ? q.normalized.note.match(/=\s*([\d.]+)\s*(\S+)$/) : null;
+  const perUnit = nm ? Number(nm[1]) : null;
+  const normUnitTr = nm ? translateUnit(nm[2], lang) : null;
+  const fmt = (v: number): string => {
+    const main = lang === "zh" ? `${v}${unitTr}` : `${v} ${unitTr}`;
+    if (perUnit && normUnitTr) {
+      const nv = Math.round(v * perUnit * 1000) / 1000;
+      const norm = lang === "zh" ? `${nv}${normUnitTr}` : `${nv} ${normUnitTr}`;
+      return `${main} (${norm})`;
+    }
+    return main;
+  };
   const out: string[] = [];
   for (const delta of [-1, 1, 2, -2]) {
     const v: number = baseValue + delta;
     if (v <= 0 || v === baseValue) continue;
-    out.push(lang === "zh" ? `${v}${unitTr}` : `${v} ${unitTr}`);
+    out.push(fmt(v));
     if (out.length >= count) break;
   }
   return out;
@@ -215,7 +229,15 @@ function safetyQuestion(
 function actionQuestion(tasks: TaskItem[], lang: WorkerLang, qIndex: number, id: string): ReadbackQuestion | null {
   if (!tasks.length) return null;
   const labels = tasks.map((t) => translateTitle(t, lang));
-  const { options, correct } = buildOptions(labels[0], labels.slice(1, 3), qIndex);
+  const wrong = labels.slice(1, 3);
+  // Always show 3 options (a single-task card must not have a 1-option quiz)
+  for (const k of Object.keys(ACTION_LEX)) {
+    if (wrong.length >= 2) break;
+    if (k === tasks[0].action_code) continue;
+    const l = lex(lang, ACTION_LEX[k], k);
+    if (!labels.includes(l) && !wrong.includes(l)) wrong.push(l);
+  }
+  const { options, correct } = buildOptions(labels[0], wrong, qIndex);
   return {
     id,
     fact: "action",

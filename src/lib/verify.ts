@@ -15,6 +15,12 @@ export function verifyTranslation(
   const checks: VerifyCheck[] = [];
   const issues: string[] = [];
 
+  // Token-boundary match: expecting "2" must NOT be satisfied by "12" or "20".
+  const hasNumberToken = (text: string, num: string): boolean => {
+    const esc = num.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(?<![\\d.])${esc}(?![\\d.])`).test(text);
+  };
+
   if (translation.steps.length !== structured.tasks.length) {
     issues.push(`단계 수 불일치 (${structured.tasks.length} → ${translation.steps.length})`);
   }
@@ -29,7 +35,7 @@ export function verifyTranslation(
     if (task.quantity && task.quantity.value !== null) {
       const expected = String(task.quantity.value);
       const found = step.quantity_text ?? "";
-      const ok = found.includes(expected);
+      const ok = hasNumberToken(found, expected);
       checks.push({
         item: `quantity:${task.id}`,
         expected: `${expected}${task.quantity.unit ?? ""}`,
@@ -40,7 +46,7 @@ export function verifyTranslation(
 
       if (task.quantity.normalized && task.quantity.normalized.note) {
         const normExpected = String(task.quantity.normalized.value);
-        const ok2 = found.includes(normExpected);
+        const ok2 = hasNumberToken(found, normExpected);
         checks.push({
           item: `quantity_normalized:${task.id}`,
           expected: `${normExpected}${task.quantity.normalized.unit}`,
@@ -53,7 +59,7 @@ export function verifyTranslation(
 
     if (task.deadline?.time) {
       const found = step.deadline_text ?? "";
-      const ok = found.includes(task.deadline.time);
+      const ok = hasNumberToken(found, task.deadline.time);
       checks.push({ item: `deadline:${task.id}`, expected: task.deadline.time, found, ok });
       if (!ok) issues.push(`시간 불일치: ${task.title_ko}`);
     }
@@ -62,7 +68,7 @@ export function verifyTranslation(
       const num = task.location.match(/\d+/)?.[0];
       if (num) {
         const found = step.location_text ?? "";
-        const ok = found.includes(num);
+        const ok = hasNumberToken(found, num);
         checks.push({ item: `location:${task.id}`, expected: num, found, ok });
         if (!ok) issues.push(`장소 불일치: ${task.title_ko}`);
       }
@@ -84,7 +90,10 @@ export function verifyTranslation(
     }
     if (safety.kind === "allergy" && safety.allergen) {
       const expected = translateItem(safety.allergen, translation.lang) ?? safety.allergen;
-      const ok = tr.text.includes(expected) || tr.badge.includes(expected);
+      // Allergen must be named AND the sentence must carry a prohibition
+      // (so "Dùng đậu phộng thoải mái" / "可以随便用" can never pass).
+      const prohibition = translation.lang === "vi" ? /KHÔNG/i.test(tr.text) : /禁止/.test(tr.text);
+      const ok = (tr.text.includes(expected) || tr.badge.includes(expected)) && prohibition;
       checks.push({ item: `allergen:${safety.id}`, expected, found: tr.text, ok });
       if (!ok) issues.push(`알레르기 번역 불일치: ${safety.allergen}`);
     } else {
