@@ -1,5 +1,8 @@
 # When "Yes, Chef" Isn't Enough — Building KitchenBridge on AWS Amplify
 
+> **Published on AWS Builder Center (Amplify Your Ideas hackathon entry, 2026-12-19):**
+> https://builder.aws.com/project/3NeuLRBjlYfOKKvvzS9VsEuUqAt/when-yes-chef-isnt-enough-building-kitchenbridge-on-aws-amplify
+
 > Demo Kitchen notice: all stores, workers and scenarios below are **fictional / synthetic** ("Demo Kitchen",
 > "Nguyễn Văn A (demo)"). Numbers are local/live test measurements; costs are public list-price **estimates**.
 > **Scripted demonstration using synthetic scenarios, with live server-side validation** — the wrong read-back

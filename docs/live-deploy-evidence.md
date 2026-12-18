@@ -281,3 +281,23 @@ implemented and the production app was redeployed.
 ### Keep-alive ping — external scheduled health check (not a repository workflow)
 - **Actual operation:** an **external scheduled health check, twice daily (09:00/21:00 KST); first scheduled execution pending verification**. It is the workspace scheduled action `scheduled-actions/🫀-kitchenbridge-헬스-핑` (registered 2026-12-18T18:18:04Z, `next_run_at` 2026-12-19T00:02:00Z = 09:02 KST), which calls `GET https://kitchenbridge.amplify.app/api/health` and expects HTTP 200 with `ok=true`, `initialized=true`, `db.ok=true`, `tasks >= 4`; a failed or anomalous observation opens a run and flags it to the operator.
 - **No GitHub Actions workflow ships in this repository.** Pushing `.github/workflows/keepalive.yml` was rejected by GitHub — “refusing to allow a GitHub App to create or update workflow `.github/workflows/keepalive.yml` without `workflows` permission” (the connected GitHub App lacks the Workflows permission); `.github/` is 404 on `main`, and the file remains only in the local working tree (`projects/kitchenbridge/.github/workflows/keepalive.yml`). A GitHub-side workflow is an optional redundancy only after it is added via the GitHub web UI or the Workflows permission is enabled; the external scheduler is what actually runs the check today.
+
+### Submission — public video and AWS Builder Center entry (2026-12-19 03:47–04:00 KST)
+- **YouTube (public submission video):** https://youtu.be/HW_tYf-6HJs — channel `ᄋᄋ`, 2:55, published 2026-12-19,
+  visibility **Public**, copyright check "No issues found"; title `KitchenBridge — Read-Back Understanding
+  Verification for Multilingual Kitchens`; description first line `#AWSAmplifyCompetition`, then the agreed notice
+  (recorded on `qjg31u08s1`, home copy corrected on `0gdtus5beo`, "1.1 s" = wrong-answer detection latency, audio =
+  English narration + a 1.7 s excerpt of the live Polly Zhiyu voice) and the Live Demo / GitHub links.
+  Verified public: an unauthenticated fetch returns the title and description.
+- **Article (published):** https://builder.aws.com/project/3NeuLRBjlYfOKKvvzS9VsEuUqAt/when-yes-chef-isnt-enough-building-kitchenbridge-on-aws-amplify
+  — posted by `@neatyo` as the **Amplify Your Ideas** hackathon project (15,062-character markdown body with sections
+  (a)–(g), tag `#workplace-efficiency`, GitHub + live URLs, 1200×675 cover image). Builder Center confirmed
+  "해커톤 프로젝트가 성공적으로 게시되었습니다"; the entry appears first (newest) in the hackathon's Projects tab and
+  is readable without signing in.
+- **Links re-checked without a session:** YouTube watch page 200 with description; `github.com/qpqpalzmsk/kitchenbridge`
+  public (MIT); `kitchenbridge.amplify.app` `/`, `/demo`, `/worker?lang=zh` → 200 and `/api/health` → `ok:true`,
+  `tasks=4`, `polly.configured:true` (Zhiyu).
+- **Live Polly re-check at submission:** `POST /api/speech/polly` with the `/demo` Chinese checklist → 200,
+  `voice: Zhiyu`, `content_type: audio/mpeg`, 99,692 bytes / 16.608 s (same audio used for the video's 1.7 s excerpt).
+- **Repository:** `main` = `61aec8c` (article (g) + README carry the YouTube URL; submission screenshots in
+  `deliverables/builder-center-submitted.png` and `deliverables/builder-center-hackathon-your-project.png`).
