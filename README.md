@@ -1,15 +1,24 @@
 # KitchenBridge
 
-![Next.js 15](https://img.shields.io/badge/Next.js-15-000?logo=nextdotjs&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white) ![AWS Amplify Gen 3](https://img.shields.io/badge/AWS%20Amplify-Gen%203-FF9900?logo=awsamplify&logoColor=white) ![Amazon Bedrock](https://img.shields.io/badge/Amazon-Bedrock-232F3E?logo=amazonaws&logoColor=white) ![tests 19/19](https://img.shields.io/badge/tests-19%2F19%20passing-1b6b45) ![E2E 60/60](https://img.shields.io/badge/Playwright%20E2E-60%2F60%20passing-1b6b45) ![License MIT](https://img.shields.io/badge/license-MIT-1b6b45)
+![Next.js 15](https://img.shields.io/badge/Next.js-15-000?logo=nextdotjs&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white) ![AWS Amplify Gen 3](https://img.shields.io/badge/AWS%20Amplify-Gen%203-FF9900?logo=awsamplify&logoColor=white) ![Amazon Bedrock](https://img.shields.io/badge/Amazon-Bedrock-232F3E?logo=amazonaws&logoColor=white) ![tests 28/28](https://img.shields.io/badge/tests-28%2F28%20passing-1b6b45) ![E2E 186/186](https://img.shields.io/badge/Playwright%20E2E-186%2F186%20passing-1b6b45) ![License MIT](https://img.shields.io/badge/license-MIT-1b6b45)
 
 **번역은 전달한다. KitchenBridge는 이해됐는지 확인한다.**
 **Don't just translate. Verify the handoff.**
 
 A closed-loop kitchen shift communication app for Korean restaurants with multilingual staff.
-A manager's spoken or typed Korean instruction becomes a **structured task card**, an **ambiguity/unit guard**
-asks the manager back before anything is sent, the worker gets a **large-type checklist in Vietnamese or
-Chinese** (with the Korean original shown), and must pass a **teach-back (read-back) check** before the
-manager sees **"이해 확인됨 ✅" (understanding confirmed)**.
+A manager's typed **Korean or English** instruction becomes a **structured task card** (English text is parsed
+by a deterministic rule parser — `src/lib/parser-en.ts`), an **ambiguity/unit guard** asks the manager back
+before anything is sent, the worker gets a **large-type checklist in Vietnamese or Chinese** with an English
+gloss (the source-language original is shown only in 한국어 UI mode), and must pass a **teach-back (read-back)
+check** before the manager sees **"Understanding confirmed ✅" (이해 확인됨)**.
+
+**100% English EN mode (default).** With the default `EN` UI language, `/`, `/demo`, `/manager` and `/worker`
+show **zero Hangul** — the only exception is the `한국어` label of the `EN | 한국어` toggle (verified by a
+Playwright DOM scanner: 186 E2E checks, 33 scans, 0 leaks). Data language and UI language are separate: the
+default seed is English (`POST /api/demo/reset {}`), `{"lang":"ko"}` seeds the Korean originals, and switching
+the UI language never resets data. `*_ko` field names hold the source-language text (`tasks.source_lang` =
+`ko`|`en`). English-source instructions run on the deterministic rule engine; Amazon Bedrock assists the
+Korean-source path only (said so honestly in the "What AWS did" trace).
 
 > ### ⚡ Try the 15-second aha demo — live now
 > **Live app (AWS Amplify Gen 3):** https://kitchenbridge.amplify.app → **`/demo`** → press **"⚡ Start the 15-second aha demo"**.
@@ -71,7 +80,7 @@ cook nods. Thirty minutes later the onions were cut two bags instead of two boxe
 instruction was *translated*, but **understanding was never confirmed**. KitchenBridge makes that
 confirmation a required, visible step.
 
-1. **Korean instruction → structured task card**
+1. **Korean or English instruction → structured task card**
    - Text input (voice via Amazon Transcribe is an optional Week 3 feature; text is always available).
    - Deterministic extraction of `tasks[]` (`title_ko`, `item`, `quantity{raw,value,unit}`, `deadline`, `location`,
      `duration`, `note`) plus `safety[]` and `ambiguities[]`.
@@ -148,7 +157,7 @@ see `screenshots/e2e-report.json`.
 ## Screenshots
 
 Captured by `scripts/e2e_screenshots.py` against the production build (Chromium, 1440×900 & 390×844).
-All 34 Korean-UI baseline images plus the 36 English-default captures (`en-*.png`) live in [`screenshots/`](screenshots/).
+All 34 Korean-UI baseline images plus the 40 English-mode captures (`en-*.png`, 100% English EN mode) live in [`screenshots/`](screenshots/).
 
 | Screen | File |
 |---|---|
@@ -300,8 +309,8 @@ inline via the adapter), so AWS builds are unaffected.
 ## Tests
 
 ```bash
-npm test                          # tsx scripts/smoke-test.ts  → 19/19 passing
-python3 scripts/e2e_screenshots.py   # Playwright E2E (desktop 1440 + mobile 390, EN default + 한국어 toggle) → 60 checks, 36 screenshots
+npm test                          # tsx scripts/smoke-test.ts  → 28/28 passing (19 Korean-path + 9 English)
+python3 scripts/e2e_screenshots.py   # Playwright E2E (desktop 1440 + mobile 390, EN default + 한국어 toggle, 0-Hangul DOM scanner) → 186 checks, 40 screenshots
 ```
 
 **Smoke test coverage (`scripts/smoke-test.ts`)**

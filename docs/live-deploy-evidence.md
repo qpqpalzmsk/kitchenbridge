@@ -1,4 +1,6 @@
-# KitchenBridge — live AWS Amplify Gen 3 deployment evidence (2026-12-18)
+# KitchenBridge — live AWS Amplify Gen 3 deployment evidence (2026-12-18 → 2026-12-19)
+
+> **Latest production deploy (100% English EN mode, 2026-12-19):** `qjg31u08s1` (git `0ebcde4`), preceded by `stpv0zf1jg` (git `486b304`). See the last section.
 
 All facts below were observed on the live AWS account `676098389252` (region `ap-southeast-2`, Sydney).
 Screenshots are in `screenshots/live-*.png`.
@@ -137,3 +139,67 @@ The Scenario A demo menu was replaced with the globally familiar K-BBQ menu **�
 - After recording, `POST https://kitchenbridge.amplify.app/api/demo/reset` restored the seed state: 4 tasks —
   `galbi-thaw` needs_clarification, `onion-kimchi` needs_clarification, `allergy-conflict` blocked,
   `completed-sample` completed; `unit_dict: 0`.
+
+
+## 100% English EN mode (default) — redesign, redeploy & video v3 — 2026-12-19 01:50–03:30 KST
+
+After a 3-person review (PM 매트 · ChatGPT CMO · Claude CTO — see `docs/en-mode-meeting-2026-12-19.md`), the app was
+reworked so the **default EN UI shows zero Hangul** (only the `한국어` label of the `EN | 한국어` toggle) and English
+instructions are parsed for real.
+
+### Code (GitHub `qpqpalzmsk/kitchenbridge` `main`)
+- `486b304` feat(en): 100% English EN mode — English instruction parser (`src/lib/parser-en.ts`), language-aware seed
+  (`buildSeedState(lang)`, `POST /api/demo/reset {lang:"en"|"ko"}`, 800 ms throttle, enum validation), `source_lang`
+  column (`ko`|`en`), language-aware clarify/read-back/verify/gate strings, EN lexicons + storage + duration, guard
+  demo on English source (`Make one pot of kimchi stew. Finish before 6 o'clock.` + "Simulated AI draft (untrusted)"),
+  UI copy (hero chip `Live on AWS Amplify · Data API + Polly`, architecture note `Amazon Polly (cmn-CN neural) live +
+  browser voice fallback`, Bedrock = Korean-source path), English-mode feedback/audit details, E2E rewritten with the
+  0-Hangul DOM scanner (186 checks / 40 screenshots).
+- `0ebcde4` fix(demo): "Wrong answer caught" now measures the real detection latency (wrong-answer submit →
+  re-explanation), not the time since Start.
+- Tests: `npx tsc --noEmit` clean · `npm test` **28/28** (19 Korean-path + 9 English) · Playwright E2E **186/186 checks,
+  40 screenshots** (`screenshots/en-*.png`, `screenshots/e2e-report.json`, **33 Hangul scans all 0 leaks**, desktop
+  1440×900 + mobile 390×844, browser locale `ko-KR` check, `/404`). Local E2E timer readings: 0.0 s (file store).
+
+### Deployments (free/Basic plan; Polly role FULL kept)
+- `stpv0zf1jg` — first EN-mode deploy (SUCCEEDED 1m 01s; migrations 0 applied / 2 skipped).
+- **`qjg31u08s1` — final production deployment** (SUCCEEDED 1m 19s, build 45 s; migrations 0 applied / 2 skipped;
+  backend READY; `https://kitchenbridge.amplify.app` answers 200) from `main` = `0ebcde4`.
+  Command: `aws amplifygen3 deploy --app kitchenbridge --env production --region ap-southeast-2`.
+- `/api/health` (production): `dataBackend: amplify-data-api`, `auth: sigv4`, `initialized: true`, `tasks: 4`,
+  `ai.engine: bedrock`, `polly.configured: true`, `polly.zhVoice: Zhiyu`.
+
+### Live verification (EN default, 2026-12-19 02:20–03:25 KST)
+- Home HTML (`GET /`): contains `Live on AWS Amplify · Data API + Polly`, `Take 5 kg of galbi out of the freezer`,
+  `Amazon Polly (cmn-CN neural) live + browser voice fallback`; no `Meaning in English`; Hangul count excluding the
+  toggle label = **0**.
+- `POST /api/demo/reset {lang:"en"}` → 200 · `GET /api/state` → 4 tasks, `source_text` in English
+  (`galbi-thaw` needs_clarification · `onion-kimchi` needs_clarification (3 ambiguities) · `allergy-conflict` blocked
+  · `completed-sample` completed) · **Hangul strings in the state JSON = 0**.
+  Invalid lang (`{"lang":"fr"}`) → 400.
+- Live Hangul scan before recording (`deliverables/video-assets/verification/live-hangul-scan.json`): 8 states —
+  `/`, `/demo`, `/manager`, `/manager?task=S2`, `/manager?task=S3`, `/worker?task=S1&lang=vi`,
+  `/worker?task=S2&lang=zh`, `/demo step-1 clarify` → **0 leaks**, `koLabel: 한국어`, `htmlLang: en`.
+- In-recording DOM scans (`live-record-scan.json`): 13 states (home, scenarios, S2 blocked, typed edit, demo clarify,
+  wrong, passed, head-chef panel, Q&A, guard blocked, QR, zh worker, architecture) → **0 leaks**.
+- Live parse timing `POST /api/ai/parse` (EN Scenario B → 3 ambiguities, deterministic parser): 702 ms (cold),
+  209 / 209 / 198 / 201 ms → max 0.70 s.
+- Live demo timer on recording: **`⏱ Wrong answer caught 1.1s`** (detection latency), `leq 15 s goal met ✅`.
+- Live Polly: clicking `听指令 (中文)` on `/worker?lang=zh` → notice **`Playing Amazon Polly (cmn-CN)`**.
+- After recording: `POST /api/demo/reset {lang:"en"}` → 4 tasks back at the EN seed, `unit_dict: 0`, 0 Hangul strings.
+
+### Demo video v3 — `deliverables/kitchenbridge-demo-en.mp4` (2026-12-19 02:26–02:30 KST)
+- **174.32 s (2:54.3)**, 11.9 MB, H.264 yuv420p 1440×900 @ 25 fps + AAC 48 kHz stereo, `+faststart` (`moov` before `mdat`).
+- Recorded live on `qjg31u08s1` with a clean context (locale `en-US`, timezone `Asia/Seoul`, deviceScaleFactor 1,
+  1440×900) using `scratch/record_demo_v4.py`; assembled with `scratch/build_video_v3.py`.
+- Narration: 17 English segments, voice `Charon`, total 147.9 s (7 regenerated/added for EN mode: c1c typed edit,
+  c2a English instruction, c2d, c4a English on chef's screen, c5a simulated draft wording, c6a honest Bedrock wording,
+  c6b CMO closing line). 7 chapter banners. 13 silent-wait cuts (page loads, parse/send waits, scrolls) computed from
+  timeline events; narration schedule has no overlap (see `deliverables/video-assets/schedule.json`).
+- New scenes: `/manager` ambiguity gate (3 English questions) → **typed edit `two boxes → 4 kg`** → box question
+  disappears (`Clarification questions (2 pending / 2 total)`) → `/demo` → wrong answer caught in **1.1 s** →
+  read-back pass → head-chef unit answers → English worker question (`→ How thick should the onions be sliced?`) →
+  chef answer → guard BLOCKED (6 of 11) / PASSED → QR → Chinese Polly → architecture → end card
+  (`Translation is only the first step. Understanding is what matters.`).
+- Verification artifacts: `deliverables/video-assets/verification/keyframe-01..05*.png`, `grid.png`,
+  `boundary_grid.png`, `polly_grid.png`, `VERIFICATION.md`, `live-hangul-scan.json`, `live-record-scan.json`.

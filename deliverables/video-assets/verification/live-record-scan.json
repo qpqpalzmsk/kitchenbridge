@@ -3,71 +3,83 @@
   "scans": [
     {
       "where": "home_ready",
-      "at": 1.23,
+      "at": 1.18,
       "leaks": [],
       "koLabel": "한국어"
     },
     {
       "where": "home_scenarios",
-      "at": 28.71,
+      "at": 28.69,
+      "leaks": [],
+      "koLabel": "한국어"
+    },
+    {
+      "where": "manager_s2_blocked",
+      "at": 30.87,
       "leaks": [],
       "koLabel": "한국어"
     },
     {
       "where": "manager_typed_edit",
-      "at": 33.21,
+      "at": 48.4,
       "leaks": [],
       "koLabel": "한국어"
     },
     {
       "where": "demo_step1_clarify",
-      "at": 45.99,
-      "leaks": [],
-      "koLabel": "한국어"
-    },
-    {
-      "where": "demo_step2_checklist",
-      "at": 66.28,
+      "at": 70.55,
       "leaks": [],
       "koLabel": "한국어"
     },
     {
       "where": "demo_step3_wrong",
-      "at": 73.78,
+      "at": 87.51,
       "leaks": [],
       "koLabel": "한국어"
     },
     {
       "where": "demo_step4_passed",
-      "at": 88.42,
+      "at": 102.18,
+      "leaks": [],
+      "koLabel": "한국어"
+    },
+    {
+      "where": "demo_head_chef_panel",
+      "at": 107.18,
+      "leaks": [],
+      "koLabel": "한국어"
+    },
+    {
+      "where": "demo_question_answer",
+      "at": 124.41,
       "leaks": [],
       "koLabel": "한국어"
     },
     {
       "where": "demo_guard_blocked",
-      "at": 122.57,
+      "at": 143.1,
       "leaks": [],
       "koLabel": "한국어"
     },
     {
       "where": "manager_qr",
-      "at": 130.75,
+      "at": 150.88,
       "leaks": [],
       "koLabel": "한국어"
     },
     {
       "where": "worker_zh",
-      "at": 139.91,
+      "at": 160.06,
       "leaks": [],
       "koLabel": "한국어"
     },
     {
       "where": "home_architecture",
-      "at": 149.38,
+      "at": 169.49,
       "leaks": [],
       "koLabel": "한국어"
     }
   ],
-  "demo_timer_text": "⏱ Wrong answer caught 27.5s",
+  "demo_timer_text": "⏱ Wrong answer caught 1.1s",
   "polly_notice_text": "Playing Amazon Polly (cmn-CN)"
 }

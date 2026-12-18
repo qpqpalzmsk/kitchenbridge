@@ -3,32 +3,42 @@
 > **Alternate title:** Beyond Translation: Building KitchenBridge
 > **Draft for AWS Builder Center (≥500 words)** · category **`#workplace-efficiency`** · requires final links before publishing.
 > Demo Kitchen notice: all stores, workers and scenarios below are **fictional / synthetic** ("Demo Kitchen",
-> "Nguyễn Văn A (가상)"). Numbers are local test measurements; costs are public list-price **estimates**.
+> "Nguyễn Văn A (demo)"). Numbers are local test measurements; costs are public list-price **estimates**.
+> **Update 2026-12-19 — 100% English mode.** The live app now runs **English by default with zero Hangul on
+> screen** (only the `한국어` label of the `EN | 한국어` switch is Korean). English instructions are parsed for
+> real: ambiguity (box · pot · 6 o'clock · as needed), allergies (peanut · shrimp) and task splitting work on
+> English source text, and the worker screen shows Vietnamese/Chinese + an English gloss only. Korean-source
+> instructions still work when you switch to 한국어 and reset the demo (`POST /api/demo/reset {lang:"ko"}`).
 
 ## (a) Build overview — why this matters and what problem it solves
 
-In our fictional demo kitchen, a head chef gives a 15-second Korean instruction: *"Slice two boxes of onions…
-finish before six… today there's a peanut allergy guest."* A Vietnamese cook nods. Thirty minutes later, the
+In our fictional demo kitchen, a head chef gives a 15-second instruction — in Korean or in English:
+*"Slice two boxes of onions… finish before six… today there's a peanut allergy guest."* A Vietnamese cook nods. Thirty minutes later, the
 onions were cut two **bags** instead of two **boxes**, and the peanut-allergy warning sat in a chat message nobody
 re-read. Nobody lied. The instruction was *translated* — but **understanding was never confirmed**.
 
 That gap is the problem KitchenBridge addresses. Existing translation tools deliver words; they cannot tell a
 manager whether the person on the other side actually understood the quantity, the deadline or the allergy rule.
 KitchenBridge is a closed-loop kitchen shift communication app for Korean restaurants with multilingual staff.
-The live app ships three fictional scenarios: **Scenario A — Galbi** (*"갈비 5kg 냉동고에서 꺼내서 찬물에 해동하고,
-양념 재료는 적당히 넣어서 30분 재워…"* → thaw 5 kg of galbi, marinate for 30 minutes, portion per serving, stored on
-fridge shelf 1) where the vague *"season as needed"* must be confirmed against the store's standard — 100 g of
-seasoning per 1 kg of galbi; **Scenario B — onions 2 boxes · kimchi stew 1 pot · peanut allergy** (the
-15-second aha demo below); and **Scenario C — a shrimp-allergy warning that conflicts with a shrimp fried-rice
-task**, where the send gate fails closed. The loop works like this:
+The live app ships three fictional scenarios in English (and the same three in Korean when the UI is switched):
+**Scenario A — Galbi** (*"Take 5 kg of galbi out of the freezer and thaw it in cold water. Add the seasoning
+ingredients as needed and marinate for 30 minutes. Then portion it into 1-serving packs and put them on fridge
+shelf 1…"* → thaw 5 kg of galbi, marinate for 30 minutes, portion per serving) where the vague *"as needed"*
+must be confirmed against the store's standard — 100 g of seasoning per 1 kg of galbi; **Scenario B — onions
+2 boxes · kimchi stew 1 pot · peanut allergy** (the 15-second aha demo below); and **Scenario C — a
+shrimp-allergy warning that conflicts with a shrimp fried-rice task**, where the send gate fails closed. The
+loop works like this:
 
 
-1. A manager's typed (or voice, via Amazon Transcribe) Korean instruction becomes a **structured task card**.
+1. A manager's typed (or voice, via Amazon Transcribe) instruction — **Korean or English** — becomes a
+   **structured task card** (English text is parsed by a deterministic rule parser: quantities, units,
+   deadlines, locations, safety rules, phrasal verbs and pronouns included).
 2. An **ambiguity and unit guard** asks the manager back — *how many kg is a box? is 6 o'clock morning or
    evening?* — and blocks sending (HTTP 409, fail-closed) until the answer is in. Answers are remembered in a
    store unit dictionary (1박스 = 10kg → `2 thùng (20 kg)`).
-3. The worker receives a **large-type checklist in Vietnamese or Chinese**, with the Korean original visible,
-   action icons, safety banners, and — for Chinese — listening via **Amazon Polly** (`cmn-CN`, neural voice
+3. The worker receives a **large-type checklist in Vietnamese or Chinese** with an English gloss beside every
+   step (the source-language original stays visible only in 한국어 UI mode), action icons, safety banners, and —
+   for Chinese — listening via **Amazon Polly** (`cmn-CN`, neural voice
    `Zhiyu`; live at `/api/speech/polly`, returning mp3 audio). Amazon Polly has no Vietnamese voice, so the
    Vietnamese screen offers the phone's own voice (Web Speech `vi-VN`) and says so honestly when the device has
    none.
@@ -36,20 +46,27 @@ task**, where the send gate fails closed. The loop works like this:
    returns a simpler re-explanation and reshuffles the options. Understanding is confirmed **per worker**; a
    checklist item can only be ticked by a worker whose own read-back passed. A card completes when every item
    is checked **and** every checker has passed.
-5. Workers can ask questions in their own language — the manager sees a Korean translation and answers, and
-   the answer comes back translated.
-6. **English-first UI for global judges.** Every screen is English by default with an `EN | 한국어` switch in
-   the header (`?ui=en|ko`, cookie + localStorage). The Korean chef source text and the Vietnamese/Chinese
-   worker checklists stay exactly as the kitchen uses them, paired with plain-English glosses for every
-   scenario, checklist step, safety banner and read-back question so a judge reading only English can follow
-   and click through the whole loop.
+5. Workers can ask questions in their own language — the manager sees it in the chef's language (English for
+   an English-source instruction) and answers; the answer comes back translated on the worker's screen.
+6. **100% English EN mode for global judges.** Every screen is English by default with an `EN | 한국어` switch
+   in the header (`?ui=en|ko`, cookie + localStorage). In EN mode `/, /demo, /manager, /worker` contain **zero
+   Hangul** — checked automatically by a Playwright DOM scanner that reads visible text, input values,
+   placeholders, aria-labels, titles, alt text, SVG text, `document.title` and meta description, and allows
+   exactly one exception: the `한국어` label of the toggle itself. The scanner runs after interactions too
+   (clarify, wrong answer, guard diff, QR, mobile 390 px, browser locale `ko-KR`) — 186 E2E checks, 28 smoke
+   tests. The data language and the UI language are separate: the default seed is English, resetting with
+   `{lang:"ko"}` seeds the Korean originals, and switching the UI language never deletes data.
 
 ## (b) Key insights — the "aha" moment
 
 **The moment we stopped trusting the LLM blindly.** We use Amazon Bedrock (Amazon Nova Lite) to help structure
-instructions and translate, but every LLM draft is checked by a deterministic **grounding guard** against the
-Korean source text. If the model adds something that is not literally in the source — say `돼지고기 2kg`,
-`20분` or `20:00`, `냉장고 2층` — the guard discards the draft (fail-closed) and keeps the rule-based result.
+Korean-source instructions and draft translations, but every LLM draft is checked by a deterministic
+**grounding guard** against the source text. If the model adds something that is not literally in the source —
+say `2 kg of pork`, `20 minutes` or `20:00`, `fridge shelf 2` — the guard discards the draft (fail-closed) and
+keeps the rule-based result. An **English-source** instruction is structured and translated by the
+deterministic rule engine (no LLM call), and the UI says so honestly in the "What AWS did for this instruction"
+trace (`Structuring: deterministic rule parser`, `VI=deterministic · ZH=deterministic`). The demo's
+hallucinated draft is labelled **"Simulated AI draft (untrusted)"**.
 On the `/demo` page we visualize that as a field-level **Grounding Diff**: source words highlighted in green,
 invented fields struck through in red ("11 fields, 6 blocked"). Judges and managers see *why* the AI was not
 trusted. That "show the guardrail, don't just claim it" idea became the identity of the project.
@@ -67,8 +84,9 @@ separates "another translator" from a closed loop.
   `docs/agent-toolkit-proof.md`.
 - **Make the demo run with zero cloud credentials.** The deterministic engine (parser, translator, read-back
   generator, verifier) runs offline; Bedrock, Polly and the Data API are adapters swapped in by environment
-  variables. That let us ship, test (19 smoke tests + 60 Playwright E2E checks at 1440 and 390 px, English UI
-  default + `EN | 한국어` toggle) and record screenshots before the AWS account was even connected.
+  variables. That let us ship, test (now **28 smoke tests + 186 Playwright E2E checks** at 1440 and 390 px, EN
+  default + `EN | 한국어` toggle, 0-Hangul scanner) and record screenshots before the AWS account was even
+  connected.
 - **Keep the answer key on the server.** Every API response goes through `publicTask()`/`publicState()` which
   strip `correct`/`explain`; on Amplify the key lives in a manager-only table (`task_readback_keys`), while
   workers cannot update `tasks` or insert `confirmations`.
@@ -86,13 +104,18 @@ separates "another translator" from a closed loop.
   only got verified on a real AWS deploy (ap-southeast-2, Amplify Gen 3). A live URL is worth more than any
   extra feature — I would wire it on day one.
 - **Say what is not done.** The hosted demo's server signs its Data API calls with AWS SigV4 (`service_role`,
-  server-side only — a member JWT lasts 15 minutes, so it is not durable for a demo); per-user Amplify Auth
-  sign-in, a DB-side grading RPC, and field tests with real owners/workers are roadmap items. On the live
-  account, Bedrock on-demand quota in ap-southeast-2 is still 0 (new account under verification), so the
-  deterministic fail-closed engine carries the live demo. Amazon Polly is live: the production environment
+  server-side only — a member JWT lasts 15 minutes, so it is not durable for a demo); per-user demo sessions
+  (the demo store is shared, so a reviewer's input can land in the next reviewer's view — the store is reset to
+  the English seed before recording and for submission), per-user Amplify Auth sign-in, a DB-side grading RPC,
+  and field tests with real owners/workers are roadmap items. **Bedrock path:** Korean-source instructions use
+  Bedrock (fallback: deterministic rules); English-source instructions are deterministic; the live health check
+  reports `ai.engine: bedrock` configured and the deterministic engine carries every path as fallback.
+  Amazon Polly is live: the production environment
   role runs with full permissions, the Chinese listen button (`听指令 (中文)`) returns mp3 from
   `/api/speech/polly` (voice `Zhiyu`) and the UI shows "Playing Amazon Polly (cmn-CN)" — no Web Speech
-  fallback. Copy numbers as they are: "0.8 s" is a **local E2E UI response time**, not LLM latency.
+  fallback. Copy numbers as they are: the live **"Wrong answer caught"** timer measures real detection latency
+  (submit → re-explanation): **1.1 s** on the live recording, **~0.2 s** for live English parse → 3 ambiguity
+  questions (200–700 ms over 5 runs); local E2E UI response is not LLM latency.
 - **Don't separate "understanding" from "checking".** Our first design had one shared checklist per card; a
   kitchen checks each task once, but every person must confirm their own understanding.
 
@@ -123,6 +146,6 @@ Bedrock calls.
 
 - **Live app (Amplify Gen 3, English UI by default with `EN | 한국어` toggle):** https://kitchenbridge.amplify.app (preview: https://preview-7uxr--kitchenbridge.amplify.app)
 - **Code repository (MIT):** https://github.com/qpqpalzmsk/kitchenbridge
-- **Demo video (<3 min, 2:38, English narration, recorded live on the deployed app):** `deliverables/kitchenbridge-demo-en.mp4` — upload link to paste after upload (YouTube/Vimeo; description first line `#AWSAmplifyCompetition`)
+- **Demo video (<3 min, 2:54, English narration, recorded live on the 100% English app, 1440×900 H.264 + AAC):** `deliverables/kitchenbridge-demo-en.mp4` — upload link to paste after upload (YouTube/Vimeo; description first line `#AWSAmplifyCompetition`). Scenes: Home EN → ambiguity gate on Head chef screen → typed edit `two boxes → 4 kg` re-parse → 15-second aha demo (wrong answer caught in 1.1 s) → read-back pass → head-chef unit answers → English worker question → chef answer → simulated-draft guard (6 of 11 fields blocked) → QR → Chinese Polly → architecture → end card ("Translation is only the first step. Understanding is what matters."). Key frames in `deliverables/video-assets/verification/`.
 - **15-second local demo:** `npm install && npm run dev` → open `/demo` → "⚡ Start the 15-second aha demo"
-- **Architecture & test evidence:** `README.md` · `docs/deep-review-meeting-2026-12-18.md` · `screenshots/e2e-report.json`
+- **Architecture & test evidence:** `README.md` · `docs/en-mode-meeting-2026-12-19.md` (3-person review: PM · CMO · CTO) · `docs/live-deploy-evidence.md` · `screenshots/e2e-report.json` · `screenshots/en-*.png` (40 EN screenshots, desktop 1440 + mobile 390)

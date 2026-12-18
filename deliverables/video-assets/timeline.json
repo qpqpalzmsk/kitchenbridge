@@ -1,180 +1,192 @@
 {
-  "version": 3,
-  "t_page": 1797614230.0122173,
-  "t_start_wall": 1797614230.0122173,
-  "wall_duration": 176.93,
-  "video_path": "/workspace/projects/kitchenbridge/deliverables/video-assets/clips/page@f6ce257ad0f98224185f3c25602e383f.webm",
-  "demo_task_id": "4174516d-7450-4b51-abcb-b91bb063fa5c",
-  "demo_timer_text": "⏱ Wrong answer caught 27.5s",
+  "version": 4,
+  "t_page": 1797614713.464277,
+  "t_start_wall": 1797614713.464277,
+  "wall_duration": 197.09,
+  "video_path": "/workspace/projects/kitchenbridge/deliverables/video-assets/clips/page@b1b81250f8c28f66ba2b8172706396e1.webm",
+  "demo_task_id": "927307c6-3667-47f6-ba8f-703b0821801b",
+  "demo_timer_text": "⏱ Wrong answer caught 1.1s",
   "polly_notice_text": "Playing Amazon Polly (cmn-CN)",
   "events": [
     {
       "name": "home_ready",
-      "t": 1.205
+      "t": 1.177
     },
     {
       "name": "scenarios_ready",
-      "t": 17.271
+      "t": 17.25
     },
     {
       "name": "goto_manager",
-      "t": 28.709
+      "t": 28.687
     },
     {
-      "name": "manager_ready",
-      "t": 29.611
+      "name": "manager_s2_ready",
+      "t": 30.862
     },
     {
-      "name": "scenario_b_filled",
-      "t": 29.674
+      "name": "s2_questions",
+      "t": 31.88
+    },
+    {
+      "name": "click_scenario_b",
+      "t": 44.43
     },
     {
       "name": "filled_4kg",
-      "t": 30.145
+      "t": 44.906
     },
     {
       "name": "click_structure",
-      "t": 30.229
+      "t": 44.936
     },
     {
       "name": "typed_result",
-      "t": 32.22
+      "t": 47.431
     },
     {
       "name": "typed_questions",
-      "t": 33.202
+      "t": 48.4
     },
     {
       "name": "typed_card",
-      "t": 42.551
+      "t": 54.813
     },
     {
       "name": "goto_demo",
-      "t": 43.553
+      "t": 55.715
     },
     {
       "name": "demo_idle",
-      "t": 44.472
+      "t": 56.626
     },
     {
       "name": "click_start",
-      "t": 44.488
+      "t": 67.251
     },
     {
       "name": "clarify",
-      "t": 45.985
+      "t": 69.044
     },
     {
-      "name": "clarify_bottom",
-      "t": 58.731
+      "name": "clarify_hold_done",
+      "t": 70.548
     },
     {
       "name": "click_send",
-      "t": 58.769
+      "t": 70.75
     },
     {
       "name": "checklist",
-      "t": 63.773
+      "t": 75.702
+    },
+    {
+      "name": "checklist_top",
+      "t": 76.836
     },
     {
       "name": "click_wrong",
-      "t": 72.273
+      "t": 86.014
     },
     {
       "name": "wrong",
-      "t": 73.775
+      "t": 87.504
     },
     {
       "name": "click_correct",
-      "t": 85.785
+      "t": 99.536
     },
     {
       "name": "passed",
-      "t": 87.278
+      "t": 101.027
+    },
+    {
+      "name": "unit_dict_view",
+      "t": 107.179
     },
     {
       "name": "click_ask",
-      "t": 93.255
+      "t": 113.788
     },
     {
       "name": "question",
-      "t": 94.742
+      "t": 115.29
     },
     {
       "name": "click_answer",
-      "t": 101.766
+      "t": 122.294
     },
     {
       "name": "answered",
-      "t": 103.254
+      "t": 123.78
     },
     {
       "name": "click_finish",
-      "t": 109.103
+      "t": 129.629
     },
     {
       "name": "done",
-      "t": 109.257
+      "t": 129.783
     },
     {
       "name": "guard_ready",
-      "t": 111.216
+      "t": 131.739
     },
     {
       "name": "click_guard_bad",
-      "t": 121.587
+      "t": 142.113
     },
     {
       "name": "guard_blocked",
-      "t": 122.57
+      "t": 143.099
     },
     {
       "name": "click_guard_good",
-      "t": 123.852
+      "t": 144.361
     },
     {
       "name": "guard_passed",
-      "t": 124.243
+      "t": 144.856
     },
     {
       "name": "goto_manager_qr",
-      "t": 126.946
+      "t": 147.455
     },
     {
       "name": "qr_ready",
-      "t": 130.747
+      "t": 150.876
     },
     {
       "name": "goto_worker_zh",
-      "t": 137.362
+      "t": 157.491
     },
     {
       "name": "zh_worker_ready",
-      "t": 139.912
+      "t": 160.062
     },
     {
       "name": "click_listen",
-      "t": 139.934
+      "t": 160.076
     },
     {
       "name": "polly_notice",
-      "t": 141.869
+      "t": 162.013
     },
     {
       "name": "goto_home_arch",
-      "t": 147.198
+      "t": 167.34
     },
     {
       "name": "arch_ready",
-      "t": 149.381
+      "t": 169.49
     },
     {
       "name": "endcard",
-      "t": 162.941
+      "t": 183.053
     },
     {
       "name": "end",
-      "t": 175.629
+      "t": 195.743
     }
   ]
 }
