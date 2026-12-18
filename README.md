@@ -724,9 +724,10 @@ with a P0 list; every P0 is now implemented: see
 
 ## Storytelling kit (demo video script · Builder Center article)
 
-- [`docs/demo-video-script.md`](docs/demo-video-script.md) — earlier 2:50 storyboard; the shipped English video is
-  `deliverables/kitchenbridge-demo-en.mp4` (2:54, 100% EN mode, recorded live on deployment `qjg31u08s1`; see
-  `deliverables/video-assets/verification/VERIFICATION.md`); description first line `#AWSAmplifyCompetition`.
+- **Demo video (YouTube, public): https://youtu.be/HW_tYf-6HJs** — 2:54, 100% EN mode, recorded live on deployment
+  `qjg31u08s1`; description first line `#AWSAmplifyCompetition` (same file: `deliverables/kitchenbridge-demo-en.mp4`).
+- [`docs/demo-video-script.md`](docs/demo-video-script.md) — earlier 2:50 storyboard; see
+  `deliverables/video-assets/verification/VERIFICATION.md` for the shipped video's verification.
 - [`docs/article-draft.md`](docs/article-draft.md) — ≥500 words covering (a) overview, (b) aha moment, (c) tips, (d) lessons,
   (e) operating cost (marked *estimate*, not measured), (f) category `#workplace-efficiency`, (g) live URL / GitHub / video links.
 
