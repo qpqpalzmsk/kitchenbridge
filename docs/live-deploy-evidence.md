@@ -203,3 +203,75 @@ instructions are parsed for real.
   (`Translation is only the first step. Understanding is what matters.`).
 - Verification artifacts: `deliverables/video-assets/verification/keyframe-01..05*.png`, `grid.png`,
   `boundary_grid.png`, `polly_grid.png`, `VERIFICATION.md`, `live-hangul-scan.json`, `live-record-scan.json`.
+
+---
+
+## P0 batch — final-review fixes, redeploy and operations (2026-12-19 03:05–03:55 KST)
+
+After the 3-person final review (`docs/final-review-meeting-2026-12-19.md`, Conditional GO), the P0 list was
+implemented and the production app was redeployed.
+
+### Code & docs (git `7198922` on `qpqpalzmsk/kitchenbridge` `main`)
+- **Home copy (`src/lib/ui-i18n.tsx`, EN + KO)** — stat label now “YoY growth in foreign workers —
+  wholesale/retail, accommodation & food services (2025)” (+18.4% is the combined category: 226,000, 20.4%;
+  Statistics Korea 「2025 Survey on Immigrant Residence and Employment」, 2025-12-18); “KitchenBridge flags these gaps
+  before work is sent”; “The guard blocks AI drafts that add quantities, ingredients, times or locations not found in
+  the source.”; removed “spoken or typed”, “Amazon Transcribe · Polly” → “Amazon Polly”, removed “Korean voice input
+  is optional”; honest Bedrock-quota note in the architecture note. Demo headline → “The 15-second aha demo — a wrong
+  answer caught in about a second” with the measured **1.1 s** figure (submit → re-explanation, recorded run).
+- **`/api/demo/reset` protection (`src/app/api/demo/reset/route.ts`, `src/app/demo/DemoClient.tsx`)** — same-origin
+  check (`Origin` / `Sec-Fetch-Site: cross-site` → 403 `cross_origin`); public reset locked to the **English** seed
+  on the hosted app (or whenever `KB_RESET_TOKEN` is set): `lang:"ko"` → 403 `lang_locked` unless header
+  `x-kb-reset-token` matches (SHA-256 + constant-time compare); 800 ms burst throttle + 20 resets/min per IP; the
+  public UI (`Start the 15-second aha demo`, `↺ Reset all`, `↺ Reset demo`) always sends `lang:"en"`. Local file-store
+  development keeps `lang:"ko"` for the E2E KO-mode checks.
+- **Docs** — `docs/article-draft.md` (Transcribe/S3 removed, Bedrock honest, Polly cost recalculated to
+  $8.64–$17.28/mo, ~$4–9 with task cache, total ≈ $10–20, scripted-demo notice, meta/preview/upload-link/reset(ko)
+  guidance removed, 190 E2E), `README.md` (EN-first rewrite, EN screenshots, live Polly, reset protection, cost,
+  gitleaks, keepalive), `docs/agent-toolkit-proof.md §4`, `deliverables/video-assets/verification/VERIFICATION.md`,
+  plus the two review documents (`docs/final-review-brief.md`, `docs/final-review-meeting-2026-12-19.md`).
+- **Tests** — `npx tsc --noEmit` clean · `npm test` **28/28** · Playwright E2E **190/190 checks, 40 screenshots,
+  33 Hangul scans → 0 leaks** (new checks: reset cross-origin 403; home copy 18.4% scope / softened absolutes / no
+  voice-Transcribe claim; local E2E timer 0.0 s, file store).
+- **Secret scan** — `gitleaks` **8.30.1** `git` mode over the full history: **16 commits, 0 leaks**; precision grep
+  (`AKIA…`, `aws_secret_access_key`, private keys, tokens) → 0 matches.
+
+### Video verification (no re-render)
+- `keyframe-05-guard-blocked.png` re-extracted at **129.0 s** — shows “BLOCKED — content not in the source
+  (fail-closed)”, “Ingredient not in the source ‘pork’”, 6 of 11 blocked (the old 124.7 s grab was “Not checked yet…”).
+- Audio re-check (ffmpeg + numpy): 174.32 s AAC 48 kHz stereo. Contest-name narration c1a **1.3–15.4 s**
+  (RMS −20.5 dBFS, peak −4.7 dBFS, correlation 1.000 with `narration/c1a.mp3` at 1.26 s); Polly-segment narration
+  c5d **140.7–147.1 s** (RMS −22.6 dBFS, peak −5.1 dBFS, correlation 1.000 at 140.72 s; per-second RMS −21.7…−24.5 dBFS,
+  no dropout). The film’s audio is the 17 English narration mp3s only (Playwright captures no page audio) — the Zhiyu
+  voice itself is not mixed in. `schedule.json checks.faststart` → true (`ftyp(0) → moov(32) → free(133905) → mdat(133913)`).
+
+### Production deployment `0gdtus5beo` (2026-12-19 03:45 KST)
+- `aws amplifygen3 deploy --app kitchenbridge --env production --region ap-southeast-2` → **DeploymentID
+  `0gdtus5beo`**, SUCCEEDED in 1m 17s (files 6.6 s, migrations 0 applied / 2 skipped, built 44 s, deployed 7.5 s),
+  backend READY, `https://kitchenbridge.amplify.app` → 200. Source = git `7198922` (local working tree).
+- `GET /api/health` → 200: `dataBackend: amplify-data-api`, `auth: sigv4`, `initialized: true`, `tasks: 4`,
+  `db.ok: true` (`stores=1 members=1 tasks=4`), `ai.engine: bedrock` (configured; live fallback),
+  `polly.configured: true` (Zhiyu).
+- `POST /api/demo/reset {"lang":"en"}` → **200**, 4 tasks (`galbi-thaw` needs_clarification · `onion-kimchi`
+  needs_clarification · `allergy-conflict` blocked · `completed-sample` completed), all `source_text` English.
+  `GET /api/state` → **0 Hangul characters**.
+- Protection, live: `POST /api/demo/reset {"lang":"ko"}` (no token) → **403 `lang_locked`**; `POST {"lang":"en"}` with
+  `Origin: https://evil.example` → **403 `cross_origin`**; `POST {"lang":"fr"}` → **400 `bad_request`**.
+- Live HTML copy: `/` contains “wholesale/retail, accommodation &amp; food services (2025)”, “flags these gaps”,
+  “before work is sent”, “The guard blocks AI drafts”, “recorded run”, “on-demand Bedrock quota was 0”, “Amazon Polly
+  (cmn-CN neural) live + browser voice fallback”; none of “catches all of it”, “AI never invents”, “Amazon Transcribe”,
+  “spoken or typed”, “voice input is optional”. `/demo` contains “a wrong answer caught in about a second”, “15-second
+  aha demo”, “1.1 s in the recorded run”; old “A wrong answer is caught in 15 seconds” is gone.
+  Hangul in SSR HTML of `/`, `/demo`, `/manager`, `/worker` = only the `한국어` toggle label (3 occurrences each, 0 leaks).
+
+### Keep-alive ping (`.github/workflows/keepalive.yml`)
+- Workflow prepared: cron `0 0,12 * * *` (09:00 / 21:00 KST) + `workflow_dispatch`; `curl` GET
+  `https://kitchenbridge.amplify.app/api/health` and **exits non-zero** unless HTTP 200 with `ok=true`,
+  `initialized=true`, `db.ok=true`, `tasks >= 4`. Logic dry-run against the live endpoint → pass (`ok=True
+  initialized=True db.ok=True tasks=4`).
+- **Blocker:** pushing the workflow file was rejected by GitHub — “refusing to allow a GitHub App to create or update
+  workflow `.github/workflows/keepalive.yml` without `workflows` permission” (the connected GitHub App lacks the
+  Workflows permission). The commit `7198922` was pushed without `.github/`; the file remains in the local working
+  tree (`projects/kitchenbridge/.github/workflows/keepalive.yml`) and still needs to be added to `main` (enable the
+  Workflows permission for the Pickle GitHub connection and push, add it on GitHub, or register a workspace
+  scheduled action as an alternative).

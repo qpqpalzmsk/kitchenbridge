@@ -415,7 +415,7 @@ Written from the **aws-amplify skill (v3)** guidance — see [`docs/agent-toolki
 - AWS account `676098389252` · app `kitchenbridge` · Bedrock integration `kb_bedrock` (`apac.amazon.nova-lite-v1:0` → `BEDROCK_REGION=ap-southeast-2`, `BEDROCK_MODEL_ID=apac.amazon.nova-lite-v1:0`)
 - Env vars (both envs): `DATA_BACKEND=amplify`, `POLLY_REGION=ap-southeast-2`, `POLLY_ZH_VOICE=Zhiyu`, `TRANSCRIBE_REGION=ap-southeast-2` (this last one only feeds the 501 stub — voice input is roadmap; text input is always available)
 - `GET /api/health` on production: `200` · `dataBackend: "amplify-data-api"` · `auth: "sigv4"` · `initialized: true` · `tasks: 4` · `ai.engine: "bedrock"` (configured; live calls fall back to deterministic) · `polly.configured: true`
-- Deploy history: `qjg31u08s1` (2026-12-18, git `0ebcde4`; the source of the recorded demo video) → P0 copy-fix deploy **`PENDING_DEPLOY_ID`** (2026-12-19, git `PENDING_COMMIT`) — home copy only (18.4% scope, softened absolute claims, no unimplemented voice input) + `/api/demo/reset` protection + docs
+- Deploy history: `qjg31u08s1` (2026-12-18, git `0ebcde4`; the source of the recorded demo video) → P0 copy-fix deploy **`0gdtus5beo`** (2026-12-19, git `7198922`) — home copy only (18.4% scope, softened absolute claims, no unimplemented voice input) + `/api/demo/reset` protection + docs
 
 Commands that were run (in order):
 

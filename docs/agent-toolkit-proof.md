@@ -79,7 +79,7 @@ local-only demo). The `aws amplifygen3` cloud commands below were run with the `
 - **Live production:** <https://kitchenbridge.amplify.app> — Amplify Gen 3 app `kitchenbridge`, region
   `ap-southeast-2`, AWS account `676098389252` (IAM user `kitchenbridge-cli`).
 - **Deployments:** production `qjg31u08s1` (2026-12-18, git `0ebcde4`, the build recorded for the demo video)
-  → P0 copy-fix deploy `PENDING_DEPLOY_ID` (2026-12-19, git `PENDING_COMMIT`).
+  → P0 copy-fix deploy `0gdtus5beo` (2026-12-19, git `7198922`).
 - **Backend:** PostgreSQL 17 + Auth + Data API (RLS). Migrations `20261218114000_init_kitchenbridge.sql` and
   `20261218233000_status_hardening.sql` are applied; `GET /api/health` → `200`, `dataBackend: "amplify-data-api"`,
   `auth: "sigv4"`, `initialized: true`, `tasks: 4`.
