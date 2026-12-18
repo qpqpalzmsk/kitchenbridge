@@ -30,6 +30,11 @@ KitchenBridge is a closed-loop kitchen shift communication app for Korean restau
    is checked **and** every checker has passed.
 5. Workers can ask questions in their own language — the manager sees a Korean translation and answers, and
    the answer comes back translated.
+6. **English-first UI for global judges.** Every screen is English by default with an `EN | 한국어` switch in
+   the header (`?ui=en|ko`, cookie + localStorage). The Korean chef source text and the Vietnamese/Chinese
+   worker checklists stay exactly as the kitchen uses them, paired with plain-English glosses for every
+   scenario, checklist step, safety banner and read-back question so a judge reading only English can follow
+   and click through the whole loop.
 
 ## (b) Key insights — the "aha" moment
 
@@ -54,8 +59,8 @@ separates "another translator" from a closed loop.
   `docs/agent-toolkit-proof.md`.
 - **Make the demo run with zero cloud credentials.** The deterministic engine (parser, translator, read-back
   generator, verifier) runs offline; Bedrock, Polly and the Data API are adapters swapped in by environment
-  variables. That let us ship, test (19 smoke tests + 35 Playwright E2E checks at 1440 and 390 px) and record
-  screenshots before the AWS account was even connected.
+  variables. That let us ship, test (19 smoke tests + 57 Playwright E2E checks at 1440 and 390 px, English UI
+  default + `EN | 한국어` toggle) and record screenshots before the AWS account was even connected.
 - **Keep the answer key on the server.** Every API response goes through `publicTask()`/`publicState()` which
   strip `correct`/`explain`; on Amplify the key lives in a manager-only table (`task_readback_keys`), while
   workers cannot update `tasks` or insert `confirmations`.
@@ -107,8 +112,8 @@ Bedrock calls.
 
 ## (g) Links
 
-- **Live app (Amplify Gen 3):** https://kitchenbridge.amplify.app (preview: https://preview-7uxr--kitchenbridge.amplify.app)
+- **Live app (Amplify Gen 3, English UI by default with `EN | 한국어` toggle):** https://kitchenbridge.amplify.app (preview: https://preview-7uxr--kitchenbridge.amplify.app)
 - **Code repository (MIT):** https://github.com/qpqpalzmsk/kitchenbridge
 - **Demo video (<3 min):** `<fill in after upload — YouTube/Vimeo link; description first line #AWSAmplifyCompetition>`
-- **15-second local demo:** `npm install && npm run dev` → open `/demo` → "⚡ 15초 아하 데모 시작"
+- **15-second local demo:** `npm install && npm run dev` → open `/demo` → "⚡ Start the 15-second aha demo"
 - **Architecture & test evidence:** `README.md` · `docs/deep-review-meeting-2026-12-18.md` · `screenshots/e2e-report.json`

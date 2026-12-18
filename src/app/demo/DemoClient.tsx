@@ -4,13 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { ArrowRightIcon, CheckIcon, LockIcon, WarningIcon } from "@/components/Icons";
-import {
-  apiGet,
-  apiSend,
-  statusChipClass,
-  STATUS_LABEL,
-  type StateResponse,
-} from "@/lib/client";
+import { apiGet, apiSend, statusChipClass, type StateResponse } from "@/lib/client";
 import {
   DEMO_SCENARIOS,
   HALLUCINATION_DEMO,
@@ -18,6 +12,17 @@ import {
   HALLUCINATION_DEMO_SOURCE,
   getScenario,
 } from "@/lib/demo-data";
+import {
+  STATUS_KEY,
+  enGuardFieldLabel,
+  enSafetyGloss,
+  enStepGloss,
+  enWorkerLabel,
+  rich,
+  translateServerKo,
+  useUi,
+  type StrKey,
+} from "@/lib/ui-i18n";
 import type { PublicReadbackQuestion as ReadbackQuestion, PublicTaskRecord as TaskRecord } from "@/lib/schema";
 
 interface ReadbackResult {
@@ -39,12 +44,12 @@ interface GroundingField {
 
 type DemoStep = "idle" | "clarify" | "quiz" | "wrong" | "passed" | "question" | "answered" | "done";
 
-const STEP_ITEMS: { key: DemoStep[]; n: string; label: string }[] = [
-  { key: ["clarify"], n: "1", label: "한국어 지시 → 모호성 확인 질문" },
-  { key: ["quiz"], n: "2", label: "모국어 체크리스트 · 되읽기" },
-  { key: ["wrong"], n: "3", label: "오답 감지 → 더 쉬운 말로 재설명" },
-  { key: ["passed"], n: "4", label: "정답 통과 → 이해 확인됨 ✅" },
-  { key: ["question", "answered", "done"], n: "5", label: "근로자 질문 → 한국어 → 답변" },
+const STEP_ITEMS: { key: DemoStep[]; n: string; labelKey: StrKey }[] = [
+  { key: ["clarify"], n: "1", labelKey: "demo.step1" },
+  { key: ["quiz"], n: "2", labelKey: "demo.step2" },
+  { key: ["wrong"], n: "3", labelKey: "demo.step3" },
+  { key: ["passed"], n: "4", labelKey: "demo.step4" },
+  { key: ["question", "answered", "done"], n: "5", labelKey: "demo.step5" },
 ];
 
 const CLEAN_CANDIDATE = {
@@ -61,6 +66,8 @@ const CLEAN_CANDIDATE = {
 };
 
 export default function DemoPage() {
+  const { lang: uiLang, t, tr } = useUi();
+  const en = uiLang === "en";
   const [data, setData] = useState<StateResponse | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -135,7 +142,7 @@ export default function DemoPage() {
       if (fresh.ok && fresh.state) setData(fresh);
       const target = res.state.tasks.find((t) => t.scenario_key === "onion-kimchi");
       if (!target) {
-        setError("데모 시나리오를 찾지 못했습니다.");
+        setError(en ? "Could not find the demo scenario." : "데모 시나리오를 찾지 못했습니다.");
         return;
       }
       setDemoTaskId(target.id);
@@ -144,7 +151,7 @@ export default function DemoPage() {
       setStartedAt(Date.now());
       setElapsedMs(0);
     } else {
-      setError(res.error ?? "데모를 시작하지 못했습니다.");
+      setError(res.error ?? (en ? "Could not start the demo." : "데모를 시작하지 못했습니다."));
     }
   }
 
@@ -321,23 +328,23 @@ export default function DemoPage() {
 
   const latestQuestion = task?.questions[task.questions.length - 1] ?? null;
 
+  const scenarioKo = getScenario("onion-kimchi");
+
   return (
     <AppShell active="demo">
       <div className="mx-auto max-w-[1240px] px-4 sm:px-6 py-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <div className="section-eyebrow">3분 데모 · 15초 아하 데모</div>
-            <h1 className="text-[1.7rem] font-extrabold tracking-tight">오답은 15초 안에 잡아낸다</h1>
-            <p className="text-sm text-muted">
-              주방장 화면과 근로자 화면을 나란히 두고, 모호성 확인 → 베트남어 체크리스트 → <b>일부러 오답</b> → 재설명 → 이해 확인 → 질문·답변까지 한 번에 체험합니다.
-            </p>
+            <div className="section-eyebrow">{t("demo.eyebrow")}</div>
+            <h1 className="text-[1.7rem] font-extrabold tracking-tight">{t("demo.h1")}</h1>
+            <p className="text-sm text-muted">{rich(t("demo.sub"))}</p>
           </div>
           <div className="flex gap-2">
             <button type="button" className="btn btn-primary text-base px-5" onClick={startDemo} disabled={busy === "start"}>
-              ⚡ 15초 아하 데모 시작
+              {t("demo.start")}
             </button>
             <button type="button" className="btn btn-ghost text-sm" onClick={resetAll} disabled={busy === "reset"}>
-              ↺ 전체 초기화
+              {t("demo.resetAll")}
             </button>
           </div>
         </div>
@@ -352,8 +359,8 @@ export default function DemoPage() {
         <section className="mt-5 card p-4 sm:p-6">
           <div className="flex flex-wrap items-center gap-2 justify-between">
             <div className="flex items-center gap-2 text-sm font-extrabold">
-              <span className="chip bg-[#1b1a17] text-white">DEMO STAGE</span>
-              <span className="text-muted font-bold">가상 매장 · 합성 시나리오</span>
+              <span className="chip bg-[#1b1a17] text-white">{t("demo.stageChip")}</span>
+              <span className="text-muted font-bold">{t("demo.stageSub")}</span>
             </div>
             <div className="flex items-center gap-2">
               <span
@@ -364,13 +371,18 @@ export default function DemoPage() {
                 }`}
                 data-testid="demo-timer"
               >
-                ⏱ {detectedSec !== null ? `오답 감지 ${detectedSec}초` : step === "idle" ? "대기" : `경과 ${elapsedSec}초`}
+                ⏱{" "}
+                {detectedSec !== null
+                  ? t("demo.timerWrong", { sec: detectedSec })
+                  : step === "idle"
+                    ? t("demo.timerIdle")
+                    : t("demo.timerElapsed", { sec: elapsedSec })}
               </span>
               {detectedSec !== null &&
                 (detectedMs !== null && detectedMs <= 15000 ? (
-                  <span className="chip bg-brand-soft text-brand-dark border border-[#a9d6bd]">≤ 15초 목표 달성 ✅</span>
+                  <span className="chip bg-brand-soft text-brand-dark border border-[#a9d6bd]">{t("demo.goalMet")}</span>
                 ) : (
-                  <span className="chip bg-white border-line text-ink">15초 초과 — 모델·네트워크 지연 포함</span>
+                  <span className="chip bg-white border-line text-ink">{t("demo.goalOver")}</span>
                 ))}
             </div>
           </div>
@@ -392,7 +404,7 @@ export default function DemoPage() {
                   }`}
                 >
                   <span className="mr-1">{done ? "✓" : s.n}</span>
-                  {s.label}
+                  {t(s.labelKey)}
                 </li>
               );
             })}
@@ -400,11 +412,13 @@ export default function DemoPage() {
 
           {step === "idle" && (
             <div className="mt-5 rounded-xl border border-dashed border-[#cfc8b8] bg-[#faf8f2] p-6 text-center">
-              <div className="font-extrabold text-lg">‘⚡ 15초 아하 데모 시작’을 누르세요</div>
-              <p className="text-sm text-muted mt-1 max-w-[64ch] mx-auto">
-                시나리오 B(양파 2박스 · 김치찌개 1솥 · 땅콩 알레르기)로 시작합니다. ① 모호성 3개 확인 →
-                ② 베트남어 카드 → ③ <b>일부러 오답</b> → ④ 15초 안에 오답 감지·재설명 → ⑤ 정답 → 이해 확인됨 ✅ → ⑥ 질문·답변.
-              </p>
+              <div className="font-extrabold text-lg">{t("demo.idleTitle")}</div>
+              <p className="text-sm text-muted mt-1 max-w-[64ch] mx-auto">{rich(t("demo.idleBody"))}</p>
+              {en && scenarioKo && (
+                <p className="text-xs text-muted mt-2 max-w-[64ch] mx-auto">
+                  <b>EN:</b> {scenarioKo.en.source_summary}
+                </p>
+              )}
             </div>
           )}
 
@@ -413,12 +427,17 @@ export default function DemoPage() {
               {/* Manager panel */}
               <div className="rounded-2xl border border-line bg-[#faf8f2] p-4 min-w-0">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="font-extrabold text-[0.95rem]">👨‍🍳 주방장 화면 (Manager)</div>
-                  <span className={`chip ${statusChipClass(task.status)}`}>{STATUS_LABEL[task.status]}</span>
+                  <div className="font-extrabold text-[0.95rem]">{t("demo.managerPanel")}</div>
+                  <span className={`chip ${statusChipClass(task.status)}`}>{t(STATUS_KEY[task.status])}</span>
                 </div>
                 <blockquote className="mt-2 rounded-xl bg-white border border-line p-3 text-[0.85rem] leading-relaxed">
                   “{task.source_text}”
                 </blockquote>
+                {en && scenarioKo && task.scenario_key === "onion-kimchi" && (
+                  <div className="mt-1.5 text-[0.78rem] text-muted leading-snug">
+                    <b className="text-ink">EN:</b> {scenarioKo.en.source_summary}
+                  </div>
+                )}
 
                 {/* Clarifications */}
                 <div className="mt-3 space-y-2">
@@ -432,9 +451,12 @@ export default function DemoPage() {
                       <div className="flex items-start gap-2">
                         <span className="shrink-0 mt-0.5">{a.resolved ? "✅" : "❓"}</span>
                         <div>
-                          <div className="font-bold">{a.question_ko}</div>
+                          <div className="font-bold">{tr(a.question_ko)}</div>
+                          {en && <div className="text-[0.72rem] text-muted mt-0.5">KO: {a.question_ko}</div>}
                           {a.resolved && (
-                            <div className="text-brand-dark font-extrabold mt-0.5">→ {a.resolution_ko}</div>
+                            <div className="text-brand-dark font-extrabold mt-0.5">
+                              → {tr(a.resolution_ko ?? "")}
+                            </div>
                           )}
                         </div>
                       </div>
@@ -445,43 +467,51 @@ export default function DemoPage() {
                 {/* Safety & gate */}
                 {task.structured.safety.map((s) => (
                   <div key={s.id} className="mt-2 rounded-xl border border-[#f3b9b3] bg-danger-soft p-2.5 text-[0.84rem]">
-                    <span className="font-extrabold text-danger">⚠ {s.text_ko}</span>
-                    {task.ack.safety_reviewed && <span className="ml-2 text-brand-dark font-bold">— 주방장 확인 완료 ✓</span>}
+                    <span className="font-extrabold text-danger">⚠ {tr(s.text_ko)}</span>
+                    {task.ack.safety_reviewed && (
+                      <span className="ml-2 text-brand-dark font-bold">{t("demo.safetyReviewed")}</span>
+                    )}
                   </div>
                 ))}
                 {task.gate.can_send && (
                   <div className="mt-2 rounded-xl bg-brand-soft border border-[#a9d6bd] text-brand-dark px-3 py-2 text-[0.84rem] font-extrabold">
-                    ✓ 발송 게이트 통과 — 발송 가능
+                    {t("demo.gatePassed")}
                   </div>
                 )}
                 {!task.gate.can_send && (
                   <div className="mt-2 rounded-xl bg-white border border-[#f0d5a6] text-warn px-3 py-2 text-[0.8rem]">
-                    🚫 발송 차단: {task.gate.reasons.map((r) => r.text).join(" ")}
+                    {t("demo.gateBlocked", { reasons: task.gate.reasons.map((r) => tr(r.text)).join(" ") })}
                   </div>
                 )}
 
                 {/* Manager progress + question */}
                 {(step === "passed" || step === "question" || step === "answered" || step === "done") && (
                   <div className="mt-3 rounded-xl bg-white border border-line p-3 text-[0.85rem]">
-                    <div className="font-extrabold text-brand">이해 확인됨 ✅</div>
+                    <div className="font-extrabold text-brand">{t("demo.understood")}</div>
                     <div className="text-muted text-[0.78rem]">
                       {task.confirmations.map((c) => (
                         <span key={c.id} className="mr-2">
-                          {c.attempt}차 시도 {c.passed ? "통과" : `오답 ${c.wrong_count}개 감지`}
+                          {c.passed
+                            ? t("demo.attemptPassed", { n: c.attempt })
+                            : t("demo.attemptWrong", { n: c.attempt, k: c.wrong_count })}
                         </span>
                       ))}
                     </div>
                     {latestQuestion && (
                       <div className="mt-2 rounded-lg bg-[#faf8f2] border border-line p-2.5">
-                        <div className="text-[0.72rem] text-muted">근로자 질문 (Tiếng Việt): “{latestQuestion.text_orig}”</div>
+                        <div className="text-[0.72rem] text-muted">
+                          {t("demo.workerQ", { q: latestQuestion.text_orig })}
+                        </div>
                         <div className="font-extrabold text-[0.95rem] mt-0.5">→ {latestQuestion.text_ko}</div>
                         {latestQuestion.status === "answered" ? (
                           <div className="mt-1.5 rounded-lg bg-brand-soft border border-[#a9d6bd] p-2 text-[0.84rem]">
-                            <b>답변:</b> {latestQuestion.answer_ko}
-                            <div className="text-[0.75rem] text-muted">근로자 화면: “{latestQuestion.answer_translated}”</div>
+                            {rich(t("demo.answer", { a: latestQuestion.answer_ko ?? "" }))}
+                            <div className="text-[0.75rem] text-muted">
+                              {t("demo.workerScreenShows", { a: latestQuestion.answer_translated ?? "" })}
+                            </div>
                           </div>
                         ) : (
-                          <div className="mt-1.5 text-[0.78rem] font-bold text-warn">답변 대기 중…</div>
+                          <div className="mt-1.5 text-[0.78rem] font-bold text-warn">{t("demo.awaitingAnswer")}</div>
                         )}
                       </div>
                     )}
@@ -492,7 +522,7 @@ export default function DemoPage() {
               {/* Worker panel */}
               <div className="rounded-2xl border border-line bg-white p-4 min-w-0">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="font-extrabold text-[0.95rem]">🧑‍🍳 근로자 화면 (Worker · Tiếng Việt)</div>
+                  <div className="font-extrabold text-[0.95rem]">{t("demo.workerPanel")}</div>
                   <div className="flex gap-1">
                     {(["vi", "zh"] as const).map((l) => (
                       <button
@@ -509,7 +539,7 @@ export default function DemoPage() {
 
                 {!task.translations || !task.readback ? (
                   <div className="mt-4 rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">
-                    발송 전입니다. 왼쪽에서 모호성 확인을 마치면 베트남어 체크리스트가 여기에 나타납니다.
+                    {t("demo.notSent")}
                   </div>
                 ) : (
                   <div className="mt-3 space-y-3">
@@ -517,6 +547,11 @@ export default function DemoPage() {
                       <div key={s.id} className="rounded-xl border-2 border-[#e59a93] bg-danger-soft p-3">
                         <span className="chip bg-danger text-white text-[0.72rem]">{s.badge}</span>
                         <div className="mt-1 font-extrabold text-[1rem] text-[#7c1a11] leading-snug">{s.text}</div>
+                        {en && (
+                          <div className="mt-1 text-[0.78rem] font-bold text-[#7c1a11]/90">
+                            EN: {enSafetyGloss(task, s.id) || tr(s.source_ko)}
+                          </div>
+                        )}
                       </div>
                     ))}
 
@@ -542,6 +577,11 @@ export default function DemoPage() {
                                 <span className="chip bg-brand-soft text-brand-dark border border-[#a9d6bd]">{st.location_text}</span>
                               )}
                             </div>
+                            {en && (
+                              <div className="mt-1 text-[0.78rem] font-semibold text-ink/80">
+                                EN: {enStepGloss(task, st.task_id)}
+                              </div>
+                            )}
                             <div className="mt-1 text-[0.72rem] text-muted">KO: {st.source_ko}</div>
                           </li>
                         );
@@ -554,12 +594,18 @@ export default function DemoPage() {
                         <div className="font-extrabold text-[0.95rem]">
                           Xác nhận hiểu (đọc lại) — 3 câu hỏi
                         </div>
+                        {en && <div className="text-[0.75rem] text-muted font-bold">EN: {t("demo.quizEn")}</div>}
                         <div className="mt-2 space-y-2.5">
                           {questions.map((q, qi) => (
                             <div key={q.id}>
                               <div className="font-bold text-[0.92rem] leading-snug">
                                 {qi + 1}. {q.prompt}
                               </div>
+                              {en && (
+                                <div className="text-[0.75rem] text-muted">
+                                  EN: {translateServerKo(q.prompt_ko)}
+                                </div>
+                              )}
                               <div className="mt-1.5 grid gap-1.5">
                                 {q.options.map((o) => {
                                   const selected = selections[q.id] === o.id;
@@ -580,7 +626,14 @@ export default function DemoPage() {
                                       data-state={wrongState}
                                       onClick={() => setSelections((p) => ({ ...p, [q.id]: o.id }))}
                                     >
-                                      {o.label}
+                                      <span className="min-w-0 text-left">
+                                        {o.label}
+                                        {en && (
+                                          <span className="block text-[0.72rem] text-muted font-normal">
+                                            EN: {enWorkerLabel(o.label)}
+                                          </span>
+                                        )}
+                                      </span>
                                       {wrongState === "correct" && <span className="ml-auto text-brand">✓</span>}
                                       {wrongState === "wrong" && <span className="ml-auto text-danger">✗</span>}
                                     </button>
@@ -594,11 +647,24 @@ export default function DemoPage() {
                         {step === "wrong" && quizResult && !quizResult.passed && (
                           <div className="mt-3 rounded-xl border-2 border-[#e59a93] bg-danger-soft p-3 fade-up">
                             <div className="font-extrabold text-danger">⚠ Chưa đúng — giải thích lại</div>
+                            {en && <div className="text-[0.78rem] font-bold text-danger">EN: {t("demo.wrongEn")}</div>}
                             {quizResult.corrections.map((c) => (
                               <div key={c.question_id} className="mt-1.5 rounded-lg bg-white border border-[#f3b9b3] p-2.5">
                                 <div className="text-[0.78rem] text-muted">{c.prompt}</div>
                                 <div className="font-extrabold text-[0.95rem] leading-snug">{c.explain}</div>
-                                <div className="text-[0.8rem] text-brand-dark font-bold">Đáp án đúng: {c.correct_label}</div>
+                                {en && (
+                                  <div className="text-[0.8rem] font-semibold text-ink/80">
+                                    EN: {translateServerKo(c.explain_ko)}
+                                  </div>
+                                )}
+                                <div className="text-[0.8rem] text-brand-dark font-bold">
+                                  Đáp án đúng: {c.correct_label}
+                                </div>
+                                {en && (
+                                  <div className="text-[0.75rem] text-muted">
+                                    {t("demo.correctAnswerEn", { label: enWorkerLabel(c.correct_label) })}
+                                  </div>
+                                )}
                                 <div className="text-[0.7rem] text-muted">KO: {c.explain_ko}</div>
                               </div>
                             ))}
@@ -610,19 +676,29 @@ export default function DemoPage() {
                     {(step === "passed" || step === "question" || step === "answered" || step === "done") && (
                       <div className="rounded-xl bg-brand text-white px-4 py-3 font-extrabold text-center fade-up">
                         ✅ Đã xác nhận hiểu — 2/3 thử thách qua (lần 2)
+                        {en && <div className="text-[0.78rem] font-semibold opacity-90">{t("demo.passedEn")}</div>}
                       </div>
                     )}
 
                     {latestQuestion && (step === "question" || step === "answered" || step === "done") && (
                       <div className="rounded-xl border border-line bg-[#faf8f2] p-3 text-[0.9rem]">
                         <div className="font-bold">🙋 {latestQuestion.text_orig}</div>
+                        {en && <div className="text-[0.75rem] text-muted">EN: {tr(latestQuestion.text_ko)}</div>}
                         {latestQuestion.status === "answered" ? (
                           <div className="mt-2 rounded-lg bg-brand-soft border border-[#a9d6bd] p-2.5">
                             <div className="text-[0.7rem] font-bold text-brand-dark">Trả lời của bếp trưởng</div>
                             <div className="font-extrabold">{latestQuestion.answer_translated}</div>
+                            {en && (
+                              <div className="text-[0.75rem] text-muted mt-0.5">
+                                EN: {latestQuestion.answer_ko} ({t("demo.chefAnswerEn")})
+                              </div>
+                            )}
                           </div>
                         ) : (
-                          <div className="mt-1 text-[0.8rem] font-bold text-warn">Đang chờ bếp trưởng trả lời…</div>
+                          <div className="mt-1 text-[0.8rem] font-bold text-warn">
+                            Đang chờ bếp trưởng trả lời…
+                            {en && <span className="block text-[0.72rem] font-semibold">{t("demo.waitingChefEn")}</span>}
+                          </div>
                         )}
                       </div>
                     )}
@@ -636,73 +712,52 @@ export default function DemoPage() {
           {step !== "idle" && (
             <div className="mt-5 rounded-xl bg-[#1b1a17] text-white p-4 flex flex-col sm:flex-row sm:items-center gap-3">
               <div className="flex-1 text-[0.9rem]">
-                {step === "clarify" && (
-                  <>
-                    <b>1단계 · 주방장</b> — 모호성 3개(박스·솥·6시)에 매장 기준(10kg · 30인분 · 18:00)을 넣고 안전 확인 후 발송합니다.
-                  </>
-                )}
-                {step === "quiz" && (
-                  <>
-                    <b>2단계 · 근로자</b> — 베트남어 체크리스트와 되읽기 3문항. <b>‘일부러 오답’</b>을 눌러 오답 감지 장면을 만드세요.
-                  </>
-                )}
-                {step === "wrong" && (
-                  <>
-                    <b>3단계 · 오답 감지</b> — 틀린 답을 더 쉬운 말로 다시 설명했습니다. 이제 정답으로 다시 확인합니다.
-                    {detectedSec !== null && <span className="ml-1 font-extrabold text-[#a9d6bd]">(감지 {detectedSec}초)</span>}
-                  </>
-                )}
-                {step === "passed" && (
-                  <>
-                    <b>4단계 · 이해 확인됨 ✅</b> — 주방장 화면 상태가 ‘발송됨’에서 ‘이해 확인됨 ✅’로 바뀌었습니다. 이제 근로자가 질문합니다.
-                  </>
-                )}
-                {step === "question" && (
-                  <>
-                    <b>5단계 · 주방장</b> — 근로자 질문이 한국어로 도착했습니다. 빠른 답변을 보내세요.
-                  </>
-                )}
-                {step === "answered" && <><b>답변 완료</b> — 근로자 화면에 베트남어 답변이 표시됩니다.</>}
-                {step === "done" && <><b>데모 완료 🎉</b> — 전체 폐루프(지시 → 구조화 → 확인 → 모국어 → 되읽기 → 질문 → 답)를 한 바퀴 돌았습니다.</>}
+                {step === "clarify" && rich(t("demo.stepBar1"))}
+                {step === "quiz" && rich(t("demo.stepBar2"))}
+                {step === "wrong" && rich(t("demo.stepBar3", { sec: detectedSec ?? "" }))}
+                {step === "passed" && rich(t("demo.stepBar4"))}
+                {step === "question" && rich(t("demo.stepBar5"))}
+                {step === "answered" && rich(t("demo.stepBarAnswered"))}
+                {step === "done" && rich(t("demo.stepBarDone"))}
               </div>
               <div className="flex flex-wrap gap-2">
                 {step === "clarify" && (
                   <button type="button" className="btn btn-soft" onClick={clarifyAndSend} disabled={busy === "clarify"}>
-                    단위·시간 확인 저장 → 안전 확인 → 발송 <ArrowRightIcon className="w-4 h-4" />
+                    {t("demo.btnClarify")} <ArrowRightIcon className="w-4 h-4" />
                   </button>
                 )}
                 {step === "quiz" && (
                   <button type="button" className="btn cursor-pointer bg-[#f6b45c] text-[#1b1a17] hover:bg-[#f0a43c]" onClick={submitWrong} disabled={busy === "wrong"}>
-                    ✋ 일부러 오답 누르기 (오답 감지 데모)
+                    {t("demo.btnWrong")}
                   </button>
                 )}
                 {step === "wrong" && (
                   <button type="button" className="btn btn-soft" onClick={submitCorrect} disabled={busy === "correct"}>
-                    정답으로 다시 확인 → 이해 확인됨 ✅
+                    {t("demo.btnCorrect")}
                   </button>
                 )}
                 {step === "passed" && (
                   <button type="button" className="btn btn-soft" onClick={askFromWorker} disabled={busy === "ask"}>
-                    근로자 질문 보내기: “Hành tây cắt dày bao nhiêu?” →
+                    {t("demo.btnAsk")}
                   </button>
                 )}
                 {step === "question" && (
                   <button type="button" className="btn btn-soft" onClick={answerFromManager} disabled={busy === "answer"}>
-                    답변 보내기: “양파는 5mm 정도로 썰어 주세요” →
+                    {t("demo.btnAnswer")}
                   </button>
                 )}
                 {step === "answered" && (
                   <button type="button" className="btn btn-soft" onClick={() => setStep("done")}>
-                    데모 마무리 →
+                    {t("demo.btnFinish")}
                   </button>
                 )}
                 {step === "done" && (
                   <>
                     <Link href={`/manager?task=${task?.id ?? ""}`} className="btn btn-ghost">
-                      주방장 화면 이어서 보기
+                      {t("demo.btnManager")}
                     </Link>
                     <Link href={`/worker?task=${task?.id ?? ""}&lang=vi`} className="btn btn-ghost">
-                      근로자 화면 이어서 보기
+                      {t("demo.btnWorker")}
                     </Link>
                   </>
                 )}
@@ -715,40 +770,41 @@ export default function DemoPage() {
         <section className="mt-6">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
-              <h2 className="text-lg font-extrabold tracking-tight">가상 시나리오 3종 · 현재 차단 상태</h2>
-              <p className="text-xs text-muted">각 카드는 실제로 저장된 데모 지시입니다. “열기”를 누르면 주방장 화면에서 직접 확인할 수 있습니다.</p>
+              <h2 className="text-lg font-extrabold tracking-tight">{t("demo.scenariosTitle")}</h2>
+              <p className="text-xs text-muted">{t("demo.scenariosSub")}</p>
             </div>
           </div>
           <div className="mt-3 grid md:grid-cols-3 gap-4">
             {DEMO_SCENARIOS.map((sc) => {
-              const t = data?.state.tasks.find((x) => x.scenario_key === sc.key);
-              if (!t) return null;
+              const taskItem = data?.state.tasks.find((x) => x.scenario_key === sc.key);
+              if (!taskItem) return null;
               return (
                 <div key={sc.key} className="card p-4 flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="section-eyebrow">{sc.badge}</span>
-                    <span className={`chip ${statusChipClass(t.status)}`}>{STATUS_LABEL[t.status]}</span>
+                    <span className="section-eyebrow">{en ? sc.en.badge : sc.badge}</span>
+                    <span className={`chip ${statusChipClass(taskItem.status)}`}>{t(STATUS_KEY[taskItem.status])}</span>
                   </div>
-                  <div className="font-extrabold leading-snug">{sc.title}</div>
-                  <p className="text-[0.82rem] text-muted">{sc.subtitle}</p>
+                  <div className="font-extrabold leading-snug">{en ? sc.en.title : sc.title}</div>
+                  <p className="text-[0.82rem] text-muted">{en ? sc.en.subtitle : sc.subtitle}</p>
                   <div className="rounded-xl bg-[#faf8f2] border border-line p-2.5 text-[0.82rem] space-y-1">
-                    {t.gate.can_send ? (
-                      <div className="text-brand-dark font-extrabold">✓ 발송 가능 (모든 게이트 통과)</div>
+                    {en && <div className="text-[0.74rem] text-muted">EN: {sc.en.source_summary}</div>}
+                    {taskItem.gate.can_send ? (
+                      <div className="text-brand-dark font-extrabold">{t("demo.readyAll")}</div>
                     ) : (
-                      t.gate.reasons.slice(0, 3).map((r, i) => (
+                      taskItem.gate.reasons.slice(0, 3).map((r, i) => (
                         <div key={i} className={r.code === "safety_conflict" ? "text-danger font-bold" : "text-warn font-semibold"}>
                           {r.code === "safety_conflict" ? "🚫 " : "❓ "}
-                          {r.text}
+                          {tr(r.text)}
                         </div>
                       ))
                     )}
                   </div>
                   <div className="mt-auto flex gap-2 pt-1">
-                    <Link href={`/manager?task=${t.id}`} className="btn btn-ghost text-sm flex-1">
-                      주방장 화면에서 열기
+                    <Link href={`/manager?task=${taskItem.id}`} className="btn btn-ghost text-sm flex-1">
+                      {t("demo.openManager")}
                     </Link>
-                    <Link href={`/worker?task=${t.id}`} className="btn btn-soft text-sm">
-                      근로자
+                    <Link href={`/worker?task=${taskItem.id}`} className="btn btn-soft text-sm">
+                      {t("demo.worker")}
                     </Link>
                   </div>
                 </div>
@@ -761,22 +817,24 @@ export default function DemoPage() {
         <section className="mt-6 card p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <div className="section-eyebrow">AI 환각 가드 · fail-closed</div>
-              <h2 className="text-xl font-extrabold tracking-tight mt-1">원문에 없는 재료·수량·시각이 들어오면 즉시 차단</h2>
-              <p className="text-sm text-muted mt-1 max-w-[70ch]">{HALLUCINATION_DEMO.explanation}</p>
+              <div className="section-eyebrow">{t("demo.guardEyebrow")}</div>
+              <h2 className="text-xl font-extrabold tracking-tight mt-1">{t("demo.guardTitle")}</h2>
+              <p className="text-sm text-muted mt-1 max-w-[70ch]">
+                {en ? HALLUCINATION_DEMO.en.explanation : HALLUCINATION_DEMO.explanation}
+              </p>
             </div>
             <div className="flex gap-2">
               <button type="button" className="btn btn-danger" onClick={() => runGuard(false)} disabled={guardBusy}>
-                모의 AI 초안(환각 포함) 검사
+                {t("demo.guardCheckBad")}
               </button>
               <button type="button" className="btn btn-ghost" onClick={() => runGuard(true)} disabled={guardBusy}>
-                원문 준수 초안 검사
+                {t("demo.guardCheckGood")}
               </button>
             </div>
           </div>
           <div className="mt-4 grid md:grid-cols-2 gap-4">
             <div>
-              <div className="text-xs font-bold text-muted mb-1.5">원문 (한국어 지시) — 초안과 대조된 원문 단어는 초록으로</div>
+              <div className="text-xs font-bold text-muted mb-1.5">{t("demo.guardSourceLabel")}</div>
               <blockquote className="rounded-xl bg-[#faf8f2] border border-line p-3 text-[0.95rem]" data-testid="guard-source">
                 {(() => {
                   const hits = (guardResult?.diff ?? [])
@@ -803,16 +861,21 @@ export default function DemoPage() {
                   );
                 })()}
               </blockquote>
-              <div className="text-xs font-bold text-muted mt-3 mb-1.5">모의 AI 초안 (untrusted)</div>
+              {en && (
+                <div className="mt-1.5 text-[0.78rem] text-muted">
+                  <b className="text-ink">EN:</b> {HALLUCINATION_DEMO.en.source_summary}
+                </div>
+              )}
+              <div className="text-xs font-bold text-muted mt-3 mb-1.5">{t("demo.guardDraftLabel")}</div>
               <pre className="mono text-[0.72rem] leading-relaxed bg-[#1b1a17] text-[#e9e4d8] rounded-xl p-3 overflow-x-auto">
 {JSON.stringify(HALLUCINATION_DEMO_CANDIDATE, null, 1)}
               </pre>
             </div>
             <div>
-              <div className="text-xs font-bold text-muted mb-1.5">가드 검사 결과</div>
+              <div className="text-xs font-bold text-muted mb-1.5">{t("demo.guardResultLabel")}</div>
               {!guardResult ? (
                 <div className="rounded-xl border border-dashed border-line p-5 text-sm text-muted">
-                  아직 검사하지 않았습니다. “모의 AI 초안(환각 포함) 검사”를 눌러 보세요.
+                  {t("demo.guardEmpty")}
                 </div>
               ) : (
                 <div
@@ -822,7 +885,7 @@ export default function DemoPage() {
                 >
                   <div className={`font-extrabold flex items-center gap-2 ${guardResult.blocked ? "text-danger" : "text-brand-dark"}`}>
                     {guardResult.blocked ? <LockIcon className="w-5 h-5" /> : <CheckIcon className="w-5 h-5" />}
-                    {guardResult.verdict}
+                    {tr(guardResult.verdict)}
                   </div>
                   {guardResult.violations.length > 0 && (
                     <ul className="mt-2 space-y-1.5">
@@ -830,8 +893,11 @@ export default function DemoPage() {
                         <li key={i} className="text-[0.86rem] flex gap-2">
                           <WarningIcon className="w-4 h-4 shrink-0 mt-0.5 text-danger" />
                           <span>
-                            <b>{v.message}</b>
-                            <span className="text-muted text-xs"> — {v.field} = “{v.value}”</span>
+                            <b>{tr(v.message)}</b>
+                            <span className="text-muted text-xs">
+                              {" "}
+                              — {v.field} = “{v.value}”
+                            </span>
                           </span>
                         </li>
                       ))}
@@ -840,8 +906,10 @@ export default function DemoPage() {
                   {guardResult.diff && guardResult.diff.length > 0 && (
                     <div className="mt-3" data-testid="guard-diff">
                       <div className="text-xs font-bold text-muted mb-1.5">
-                        AI 초안 필드 diff — {guardResult.summary?.fields ?? guardResult.diff.length}개 중{" "}
-                        {guardResult.summary?.blocked_fields ?? guardResult.diff.filter((f) => !f.grounded).length}개 차단
+                        {t("demo.guardDiffLabel", {
+                          fields: guardResult.summary?.fields ?? guardResult.diff.length,
+                          blocked: guardResult.summary?.blocked_fields ?? guardResult.diff.filter((f) => !f.grounded).length,
+                        })}
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {guardResult.diff.map((f, i) => (
@@ -854,7 +922,9 @@ export default function DemoPage() {
                                 : "bg-danger text-white border-danger line-through font-bold"
                             }`}
                           >
-                            <span className="opacity-70 mr-1 not-italic no-underline">{f.label}</span>
+                            <span className="opacity-70 mr-1 not-italic no-underline">
+                              {en ? enGuardFieldLabel(f.label) : f.label}
+                            </span>
                             {f.value}
                             {!f.grounded && <span className="ml-1 no-underline">✕</span>}
                           </span>
@@ -863,9 +933,7 @@ export default function DemoPage() {
                     </div>
                   )}
                   {guardResult.blocked && (
-                    <p className="text-xs text-muted mt-2">
-                      → LLM 초안은 폐기되고 결정적 규칙 파서 결과만 사용됩니다. 안전 지시는 AI가 조용히 틀리는 것을 허용하지 않습니다.
-                    </p>
+                    <p className="text-xs text-muted mt-2">{t("demo.guardFootnote")}</p>
                   )}
                 </div>
               )}

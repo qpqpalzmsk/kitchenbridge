@@ -4,17 +4,26 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { CheckIcon, LockIcon, QuestionIcon, WarningIcon } from "@/components/Icons";
+import { apiGet, apiSend, fmtDateTime, fmtTime, statusChipClass, type StateResponse } from "@/lib/client";
+import { COMPLETED_SAMPLE, DEMO_SCENARIOS } from "@/lib/demo-data";
 import {
-  apiGet,
-  apiSend,
-  fmtDateTime,
-  fmtTime,
-  statusChipClass,
-  STATUS_LABEL,
-  type StateResponse,
-} from "@/lib/client";
-import { DEMO_SCENARIOS } from "@/lib/demo-data";
-import type { Ambiguity, SafetyKind, PublicTaskRecord as TaskRecord, TaskStatus } from "@/lib/schema";
+  STATUS_KEY,
+  enAction,
+  enDeadlineRaw,
+  enDuration,
+  enItemName,
+  enLocation,
+  enNote,
+  enSafetyGloss,
+  enStepGloss,
+  enUnit,
+  rich,
+  scenarioTitleEn,
+  translateServerKo,
+  useUi,
+  type StrKey,
+} from "@/lib/ui-i18n";
+import type { Ambiguity, Quantity, SafetyKind, PublicTaskRecord as TaskRecord } from "@/lib/schema";
 
 interface WorkerRow {
   worker_id: string;
@@ -54,21 +63,21 @@ function workerRows(task: TaskRecord): WorkerRow[] {
   return [...map.values()];
 }
 
-const SAFETY_BADGE: Record<SafetyKind, string> = {
-  allergy: "알레르기",
-  fire: "화기·가스",
-  knife: "칼",
-  hot: "뜨거움",
-  hygiene: "위생",
-  other: "주의",
+const SAFETY_KEY: Record<SafetyKind, StrKey> = {
+  allergy: "safety.allergy",
+  fire: "safety.fire",
+  knife: "safety.knife",
+  hot: "safety.hot",
+  hygiene: "safety.hygiene",
+  other: "safety.other",
 };
 
-const AMB_KIND_LABEL: Record<Ambiguity["kind"], string> = {
-  unit: "단위 확인",
-  time: "시각 확인",
-  vague: "모호한 표현",
-  quantity: "수량 확인",
-  safety: "알레르기 확인",
+const AMB_KEY: Record<Ambiguity["kind"], StrKey> = {
+  unit: "amb.unit",
+  time: "amb.time",
+  vague: "amb.vague",
+  quantity: "amb.quantity",
+  safety: "amb.safety",
 };
 
 function gateTone(task: TaskRecord): "blocked" | "warn" | "ok" {
@@ -78,14 +87,17 @@ function gateTone(task: TaskRecord): "blocked" | "warn" | "ok" {
 }
 
 export default function ManagerPage() {
+  const { t } = useUi();
   return (
-    <Suspense fallback={<AppShell active="manager"><div className="mx-auto max-w-[1240px] px-4 py-10 text-muted">불러오는 중…</div></AppShell>}>
+    <Suspense fallback={<AppShell active="manager"><div className="mx-auto max-w-[1240px] px-4 py-10 text-muted">{t("manager.loading")}</div></AppShell>}>
       <ManagerInner />
     </Suspense>
   );
 }
 
 function ManagerInner() {
+  const { lang, t, tr } = useUi();
+  const en = lang === "en";
   const params = useSearchParams();
   const paramTask = params.get("task");
   const [data, setData] = useState<StateResponse | null>(null);
@@ -103,8 +115,9 @@ function ManagerInner() {
       setData(res);
       if (selectId) setSelectedId(selectId);
     } else {
-      setError(res.error ?? "상태를 불러오지 못했습니다.");
+      setError(res.error ? translateServerKo(res.error) : t("manager.errLoad"));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -133,7 +146,7 @@ function ManagerInner() {
   async function createTask() {
     const src = text.trim();
     if (!src) {
-      setError("지시 내용을 입력해 주세요.");
+      setError(t("manager.errEmpty"));
       return;
     }
     setBusy("create");
@@ -150,14 +163,14 @@ function ManagerInner() {
       setScenarioKey(null);
       await load(res.task.id);
     } else {
-      setError(res.error ?? "지시를 구조화하지 못했습니다.");
+      setError(res.error ? tr(res.error) : t("manager.errCreate"));
     }
   }
 
   async function clarify(ambId: string, answer: string) {
     if (!task) return;
     if (!answer.trim()) {
-      setError("답변을 입력해 주세요.");
+      setError(t("manager.errEmptyAnswer"));
       return;
     }
     setBusy(`clarify:${ambId}`);
@@ -172,7 +185,7 @@ function ManagerInner() {
       setAnswers((prev) => ({ ...prev, [ambId]: "" }));
       await load(task.id);
     } else {
-      setError(res.error ?? "확인 답변을 저장하지 못했습니다.");
+      setError(res.error ? tr(res.error) : t("manager.errClarify"));
     }
   }
 
@@ -185,7 +198,7 @@ function ManagerInner() {
     if (res.ok && res.task) {
       replaceTask(res.task);
       await load(task.id);
-    } else setError(res.error ?? "안전 확인을 저장하지 못했습니다.");
+    } else setError(res.error ? tr(res.error) : t("manager.errAck"));
   }
 
   async function sendTask() {
@@ -198,8 +211,8 @@ function ManagerInner() {
       replaceTask(res.task);
       await load(task.id);
     } else {
-      const reasons = (res.reasons ?? []).map((r) => r.text).join(" ");
-      setError(`${res.error ?? "발송이 차단되었습니다."}${reasons ? ` — ${reasons}` : ""}`);
+      const reasons = (res.reasons ?? []).map((r) => tr(r.text)).join(" ");
+      setError(`${res.error ? tr(res.error) : t("manager.errSendBlocked")}${reasons ? ` — ${reasons}` : ""}`);
     }
   }
 
@@ -207,7 +220,7 @@ function ManagerInner() {
     if (!task) return;
     const a = (answerDrafts[qid] ?? "").trim();
     if (!a) {
-      setError("답변을 입력해 주세요.");
+      setError(t("manager.errEmptyAnswer"));
       return;
     }
     setBusy(`answer:${qid}`);
@@ -221,7 +234,7 @@ function ManagerInner() {
       replaceTask(res.task);
       setAnswerDrafts((prev) => ({ ...prev, [qid]: "" }));
       await load(task.id);
-    } else setError(res.error ?? "답변을 보내지 못했습니다.");
+    } else setError(res.error ? tr(res.error) : t("manager.errSendAnswer"));
   }
 
   async function resetDemo() {
@@ -248,14 +261,12 @@ function ManagerInner() {
       <div className="mx-auto max-w-[1240px] px-4 sm:px-6 py-6">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <div className="section-eyebrow">주방장 · 점주 화면</div>
-            <h1 className="text-[1.7rem] font-extrabold tracking-tight">지시 구조화 · 확인 · 발송</h1>
-            <p className="text-sm text-muted">
-              모호하거나 안전 위험이 있는 지시는 확인을 마칠 때까지 <b>발송할 수 없습니다 (fail-closed)</b>.
-            </p>
+            <div className="section-eyebrow">{t("manager.eyebrow")}</div>
+            <h1 className="text-[1.7rem] font-extrabold tracking-tight">{t("manager.h1")}</h1>
+            <p className="text-sm text-muted">{rich(t("manager.sub"))}</p>
           </div>
           <button type="button" className="btn btn-ghost text-sm" onClick={resetDemo} disabled={busy === "reset"}>
-            ↺ 데모 초기화
+            {t("manager.reset")}
           </button>
         </div>
 
@@ -269,8 +280,8 @@ function ManagerInner() {
           {/* Left column */}
           <div className="space-y-4 lg:sticky lg:top-[76px]">
             <section className="card p-4">
-              <h2 className="font-extrabold">새 지시 입력</h2>
-              <p className="text-xs text-muted mt-0.5">한국어로 말하듯 입력하세요. 시나리오 버튼으로 예시를 채울 수 있습니다.</p>
+              <h2 className="font-extrabold">{t("manager.newTitle")}</h2>
+              <p className="text-xs text-muted mt-0.5">{t("manager.newSub")}</p>
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {DEMO_SCENARIOS.map((sc) => (
                   <button
@@ -281,62 +292,72 @@ function ManagerInner() {
                       scenarioKey === sc.key ? "bg-[#1b1a17] text-white border-[#1b1a17]" : "bg-white border-line text-ink"
                     }`}
                   >
-                    {sc.badge} · {sc.title.split(" ").slice(0, 3).join(" ")}
+                    {en ? sc.en.badge : sc.badge} · {(en ? sc.en.title : sc.title).split(" ").slice(0, 3).join(" ")}
                   </button>
                 ))}
               </div>
               <textarea
                 className="input mt-3 resize-y text-[0.95rem] leading-relaxed"
                 rows={5}
-                placeholder="예) 양파 두 박스 썰어서 냉장고 2층에 넣고, 김치찌개 한 솥 끓여 놓아라. 6시 전에 끝내고…"
+                placeholder={t("manager.placeholder")}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
               />
               <button type="button" className="btn btn-primary w-full mt-3" onClick={createTask} disabled={busy === "create"}>
-                {busy === "create" ? "구조화 중…" : "구조화 · 모호성 검사"}
+                {busy === "create" ? t("manager.btnCreating") : t("manager.btnCreate")}
               </button>
             </section>
 
             <section className="card p-4">
-              <h2 className="font-extrabold">오늘의 지시</h2>
+              <h2 className="font-extrabold">{t("manager.today")}</h2>
               <div className="mt-2 space-y-2">
-                {(data?.state.tasks ?? []).map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setSelectedId(t.id)}
-                    className={`w-full text-left rounded-xl border p-3 transition-colors ${
-                      task?.id === t.id ? "border-[#1b6b45] bg-brand-soft" : "border-line bg-white hover:bg-[#faf8f2]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[0.72rem] font-bold text-muted">{t.scenario_key ? t.scenario_key : "직접 입력"}</span>
-                      <span className={`chip ${statusChipClass(t.status)}`}>{STATUS_LABEL[t.status]}</span>
-                    </div>
-                    <div className="mt-1 font-bold text-[0.9rem] leading-snug line-clamp-2">
-                      {t.scenario_title ?? t.source_text}
-                    </div>
-                    <div className="text-[0.72rem] text-muted mt-1">{fmtDateTime(t.updated_at)}</div>
-                  </button>
-                ))}
+                {(data?.state.tasks ?? []).map((tItem) => {
+                  const sc = DEMO_SCENARIOS.find((x) => x.key === tItem.scenario_key);
+                  const isCompleted = tItem.scenario_key === COMPLETED_SAMPLE.key;
+                  const label = tItem.scenario_key
+                    ? en
+                      ? sc?.en.badge ?? (isCompleted ? t("manager.completedSample") : tItem.scenario_key)
+                      : isCompleted
+                        ? t("manager.completedSample")
+                        : tItem.scenario_key
+                    : t("manager.customInput");
+                  const title = en
+                    ? scenarioTitleEn(tItem.scenario_key, tItem.scenario_title) || tItem.source_text
+                    : tItem.scenario_title ?? tItem.source_text;
+                  return (
+                    <button
+                      key={tItem.id}
+                      type="button"
+                      onClick={() => setSelectedId(tItem.id)}
+                      className={`w-full text-left rounded-xl border p-3 transition-colors ${
+                        task?.id === tItem.id ? "border-[#1b6b45] bg-brand-soft" : "border-line bg-white hover:bg-[#faf8f2]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[0.72rem] font-bold text-muted">{label}</span>
+                        <span className={`chip ${statusChipClass(tItem.status)}`}>{t(STATUS_KEY[tItem.status])}</span>
+                      </div>
+                      <div className="mt-1 font-bold text-[0.9rem] leading-snug line-clamp-2">{title}</div>
+                      <div className="text-[0.72rem] text-muted mt-1">{fmtDateTime(tItem.updated_at)}</div>
+                    </button>
+                  );
+                })}
               </div>
             </section>
 
             <section className="card p-4">
-              <h2 className="font-extrabold text-sm">매장 단위 사전</h2>
+              <h2 className="font-extrabold text-sm">{t("manager.unitDict")}</h2>
               {data?.state.unit_dict.length ? (
                 <ul className="mt-2 space-y-1.5 text-[0.85rem]">
                   {data.state.unit_dict.map((u) => (
                     <li key={u.id} className="flex items-center justify-between gap-2 bg-[#faf8f2] border border-line rounded-lg px-2.5 py-1.5">
-                      <span>{u.label}</span>
-                      <span className="text-[0.7rem] text-muted">자동 변환</span>
+                      <span>{tr(u.label)}</span>
+                      <span className="text-[0.7rem] text-muted">{t("manager.autoConvert")}</span>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="text-xs text-muted mt-1">
-                  아직 저장된 단위가 없습니다. 단위 확인(“양파 1박스 = ??? kg”)에 답하면 여기에 저장되어 다음부터 자동 변환됩니다.
-                </p>
+                <p className="text-xs text-muted mt-1">{t("manager.unitDictEmpty")}</p>
               )}
             </section>
           </div>
@@ -344,7 +365,7 @@ function ManagerInner() {
           {/* Right column */}
           <div className="min-w-0">
             {!task ? (
-              <div className="card p-8 text-center text-muted">왼쪽에서 지시를 입력하거나 불러오세요.</div>
+              <div className="card p-8 text-center text-muted">{t("manager.pickHint")}</div>
             ) : (
               <TaskDetail
                 task={task}
@@ -368,6 +389,17 @@ function ManagerInner() {
   );
 }
 
+function qtyEnglish(q: Quantity | null, notInSource: string): string {
+  if (!q) return notInSource;
+  if (q.value === null || !q.unit) return translateServerKo(q.raw);
+  let s = `${q.value} ${enUnit(q.unit, q.value !== 1)}`;
+  if (q.normalized && q.normalized.note) {
+    const note = translateServerKo(q.normalized.note);
+    s += ` → ${q.normalized.value} ${enUnit(q.normalized.unit, q.normalized.value !== 1)} · ${note}`;
+  }
+  return s;
+}
+
 function TaskDetail(props: {
   task: TaskRecord;
   modes?: StateResponse["modes"];
@@ -382,49 +414,72 @@ function TaskDetail(props: {
   sendTask: () => void;
   submitAnswer: (qid: string) => void;
 }) {
+  const { lang, t, tr } = useUi();
+  const en = lang === "en";
   const { task } = props;
   const s = task.structured;
   const tone = gateTone(task);
   const unresolved = s.ambiguities.filter((a) => !a.resolved);
   const scenario = DEMO_SCENARIOS.find((x) => x.key === task.scenario_key);
-  const doneCount = s.tasks.filter((t) => Boolean(task.checks[t.id])).length;
+  const doneCount = s.tasks.filter((tItem) => Boolean(task.checks[tItem.id])).length;
   const workers = workerRows(task);
   const sent = ["sent", "understood", "completed"].includes(task.status);
+
+  const scenarioLabel = task.scenario_key
+    ? en
+      ? scenario?.en.badge ?? "Demo scenario"
+      : t("manager.eyebrowDemo")
+    : t("manager.plainEyebrow");
+  const scenarioTitle = en
+    ? scenario?.en.title ?? task.scenario_title ?? ""
+    : task.scenario_title ?? "";
 
   return (
     <div className="space-y-4">
       {/* Header */}
       <section className="card p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="section-eyebrow">{task.scenario_key ? "Demo 시나리오" : "직접 입력"}</span>
-          <span className={`chip ${statusChipClass(task.status)}`}>{STATUS_LABEL[task.status]}</span>
+          <span className="section-eyebrow">{scenarioLabel}</span>
+          <span className={`chip ${statusChipClass(task.status)}`}>{t(STATUS_KEY[task.status])}</span>
           <span className="chip bg-white border border-line text-muted">
-            파서: {s.parser === "bedrock" ? "Amazon Bedrock" : s.parser === "bedrock+guard-fallback" ? "Bedrock 차단 → 규칙" : "결정적 규칙"}
+            {s.parser === "bedrock"
+              ? t("manager.parserBedrock")
+              : s.parser === "bedrock+guard-fallback"
+                ? t("manager.parserFallback")
+                : t("manager.parserRules")}
           </span>
           <span className="ml-auto text-xs text-muted">{fmtDateTime(task.created_at)}</span>
         </div>
-        {task.scenario_title && <h2 className="mt-2 text-[1.25rem] font-extrabold tracking-tight">{task.scenario_title}</h2>}
+        {scenarioTitle && <h2 className="mt-2 text-[1.25rem] font-extrabold tracking-tight">{scenarioTitle}</h2>}
+        {en && scenario && (
+          <p className="mt-1 text-[0.82rem] text-muted leading-snug">{scenario.en.subtitle}</p>
+        )}
         <blockquote className="mt-3 rounded-xl bg-[#faf8f2] border border-line p-3.5 text-[0.95rem] leading-relaxed">
           “{task.source_text}”
         </blockquote>
+        {en && scenario && (
+          <div className="mt-2 text-[0.82rem] text-muted leading-snug">
+            <b className="text-ink">EN:</b> {scenario.en.source_summary}
+          </div>
+        )}
 
         {/* Gate banner */}
         {tone === "ok" && (
           <div className="mt-4 rounded-xl bg-brand-soft border border-[#a9d6bd] text-brand-dark px-4 py-3">
             <div className="flex items-center gap-2 font-extrabold">
-              <CheckIcon className="w-5 h-5" /> 발송 게이트 통과 — 모든 확인·검증 완료
+              <CheckIcon className="w-5 h-5" /> {t("manager.gateOkTitle")}
             </div>
-            <p className="text-xs mt-0.5 opacity-80">모호성 0건 · 안전 확인 완료 · 원문 근거 확인 · 베트남어/중국어 역번역 검증 통과</p>
+            <p className="text-xs mt-0.5 opacity-80">{t("manager.gateOkSub")}</p>
           </div>
         )}
         {tone === "blocked" && (
           <div className="mt-4 rounded-xl bg-danger-soft border border-[#f3b9b3] text-danger px-4 py-3">
             <div className="flex items-center gap-2 font-extrabold">
-              <LockIcon className="w-5 h-5" /> 발송 차단 (fail-closed)
+              <LockIcon className="w-5 h-5" /> {t("manager.gateBlockedTitle")}
             </div>
             <ul className="mt-1.5 list-disc pl-5 text-[0.88rem] space-y-0.5">
               {task.gate.reasons.map((r, i) => (
-                <li key={i}>{r.text}</li>
+                <li key={i}>{tr(r.text)}</li>
               ))}
             </ul>
           </div>
@@ -432,11 +487,11 @@ function TaskDetail(props: {
         {tone === "warn" && (
           <div className="mt-4 rounded-xl bg-warn-soft border border-[#f0d5a6] text-warn px-4 py-3">
             <div className="flex items-center gap-2 font-extrabold">
-              <LockIcon className="w-5 h-5" /> 확인이 끝날 때까지 발송이 차단됩니다
+              <LockIcon className="w-5 h-5" /> {t("manager.gateWarnTitle")}
             </div>
             <ul className="mt-1.5 list-disc pl-5 text-[0.88rem] space-y-0.5">
               {task.gate.reasons.map((r, i) => (
-                <li key={i}>{r.text}</li>
+                <li key={i}>{tr(r.text)}</li>
               ))}
             </ul>
           </div>
@@ -448,11 +503,14 @@ function TaskDetail(props: {
         <section className="card p-5 sm:p-6">
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-extrabold text-[1.05rem]">
-              확인 필요 질문 <span className="text-muted text-sm font-bold">({unresolved.length}개 대기 / 전체 {s.ambiguities.length}개)</span>
+              {t("manager.ambTitle")}{" "}
+              <span className="text-muted text-sm font-bold">
+                ({t("manager.ambCount", { pending: unresolved.length, total: s.ambiguities.length })})
+              </span>
             </h3>
             {unresolved.length === 0 && (
               <span className="chip bg-brand-soft text-brand-dark border border-[#a9d6bd]">
-                <CheckIcon className="w-3.5 h-3.5" /> 모두 확인됨
+                <CheckIcon className="w-3.5 h-3.5" /> {t("manager.allConfirmed")}
               </span>
             )}
           </div>
@@ -467,13 +525,16 @@ function TaskDetail(props: {
                   className={`rounded-xl border p-3.5 ${a.resolved ? "border-[#a9d6bd] bg-[#f4faf6]" : "border-[#f0d5a6] bg-warn-soft/60"}`}
                 >
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="chip bg-white border border-line text-warn">{AMB_KIND_LABEL[a.kind]}</span>
-                    <span className="font-bold text-[0.95rem]">{a.question_ko}</span>
+                    <span className="chip bg-white border border-line text-warn">{t(AMB_KEY[a.kind])}</span>
+                    <span className="font-bold text-[0.95rem]">{tr(a.question_ko)}</span>
                   </div>
+                  {en && <div className="mt-1 text-[0.72rem] text-muted">KO: {a.question_ko}</div>}
                   {a.resolved ? (
                     <div className="mt-2 text-[0.9rem] text-brand-dark font-bold">
-                      ✓ 확인됨 — {a.resolution_ko}
-                      <span className="ml-2 font-normal text-xs text-muted">답: “{a.answer}”</span>
+                      {t("manager.confirmed", { resolution: tr(a.resolution_ko ?? "") })}
+                      <span className="ml-2 font-normal text-xs text-muted">
+                        {t("manager.answerLabel", { answer: a.answer ?? "" })}
+                      </span>
                     </div>
                   ) : (
                     <div className="mt-2.5">
@@ -487,8 +548,9 @@ function TaskDetail(props: {
                               disabled={props.busy === `clarify:${a.id}`}
                               onClick={() => props.clarify(a.id, sg)}
                             >
-                              {sg}
-                              {preset?.answer === sg ? " (추천)" : ""}
+                              {preset?.answer === sg
+                                ? t("manager.recommended", { value: tr(sg) })
+                                : tr(sg)}
                             </button>
                           ))}
                         </div>
@@ -496,13 +558,19 @@ function TaskDetail(props: {
                       <div className="mt-2 flex gap-2">
                         <input
                           className="input"
-                          placeholder={a.kind === "unit" ? `예: 10${a.base_unit ?? "kg"}` : "직접 입력"}
+                          placeholder={
+                            a.kind === "unit"
+                              ? t("manager.placeholderUnit", {
+                                  unit: en ? enUnit(a.base_unit ?? "kg", true) : a.base_unit ?? "kg",
+                                })
+                              : t("manager.placeholderManual")
+                          }
                           value={props.answers[a.id] ?? ""}
                           onChange={(e) => props.setAnswers((p) => ({ ...p, [a.id]: e.target.value }))}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") props.clarify(a.id, props.answers[a.id] ?? "");
                           }}
-                          aria-label={`${a.term} 확인 답변`}
+                          aria-label={t("manager.ariaAnswer", { term: a.term })}
                         />
                         <button
                           type="button"
@@ -510,7 +578,7 @@ function TaskDetail(props: {
                           disabled={props.busy === `clarify:${a.id}`}
                           onClick={() => props.clarify(a.id, props.answers[a.id] ?? "")}
                         >
-                          확인 저장
+                          {t("manager.btnSaveAnswer")}
                         </button>
                       </div>
                     </div>
@@ -525,20 +593,18 @@ function TaskDetail(props: {
       {/* Safety */}
       {(s.safety.length > 0 || s.safety_conflicts.length > 0) && (
         <section className="card p-5 sm:p-6">
-          <h3 className="font-extrabold text-[1.05rem]">안전 · 알레르기 항목</h3>
+          <h3 className="font-extrabold text-[1.05rem]">{t("manager.safetyTitle")}</h3>
           {s.safety_conflicts.length > 0 && (
             <div className="mt-3 rounded-xl border border-[#f3b9b3] bg-danger-soft text-danger p-3.5">
               <div className="flex items-center gap-2 font-extrabold">
-                <WarningIcon className="w-5 h-5" /> 안전 검증 실패 — 알레르기 경고와 충돌하는 작업
+                <WarningIcon className="w-5 h-5" /> {t("manager.safetyFailTitle")}
               </div>
               {s.safety_conflicts.map((c, i) => (
                 <p key={i} className="mt-1 text-[0.9rem]">
-                  {c.message}
+                  {tr(c.message)}
                 </p>
               ))}
-              <p className="mt-1 text-xs opacity-80">
-                원문을 고쳐 다시 입력하기 전까지 이 지시는 절대 발송할 수 없습니다. (예: ‘새우 볶음밥’ 작업을 빼거나 다른 메뉴로)
-              </p>
+              <p className="mt-1 text-xs opacity-80">{t("manager.safetyFailNote")}</p>
             </div>
           )}
           <ul className="mt-3 space-y-2">
@@ -549,11 +615,12 @@ function TaskDetail(props: {
                 </span>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="chip bg-danger text-white">{SAFETY_BADGE[item.kind]}</span>
-                    <span className="font-extrabold text-[0.95rem]">{item.text_ko}</span>
+                    <span className="chip bg-danger text-white">{t(SAFETY_KEY[item.kind])}</span>
+                    <span className="font-extrabold text-[0.95rem]">{tr(item.text_ko)}</span>
                   </div>
-                  <div className="text-[0.82rem] text-muted mt-1">원문: “{item.detail_ko}”</div>
-                  <div className="text-[0.78rem] text-danger mt-0.5 font-bold">되읽기 필수</div>
+                  {en && <div className="text-[0.72rem] text-muted mt-0.5">KO: {item.text_ko}</div>}
+                  <div className="text-[0.82rem] text-muted mt-1">{t("manager.source", { text: item.detail_ko })}</div>
+                  <div className="text-[0.78rem] text-danger mt-0.5 font-bold">{t("manager.readbackRequired")}</div>
                 </div>
               </li>
             ))}
@@ -567,9 +634,7 @@ function TaskDetail(props: {
                 disabled={task.ack.safety_reviewed || unresolved.length > 0 || props.busy === "ack"}
                 onChange={() => props.ackSafety()}
               />
-              <span className="text-[0.9rem]">
-                <b>안전·알레르기 항목을 원문대로 확인했습니다.</b> (이 확인과 되읽기 없이는 발송되지 않습니다)
-              </span>
+              <span className="text-[0.9rem]">{rich(t("manager.ackCheckbox"))}</span>
             </label>
           )}
         </section>
@@ -577,52 +642,81 @@ function TaskDetail(props: {
 
       {/* Tasks */}
       <section className="card p-5 sm:p-6">
-        <h3 className="font-extrabold text-[1.05rem]">구조화된 작업 카드 ({s.tasks.length})</h3>
+        <h3 className="font-extrabold text-[1.05rem]">{t("manager.tasksTitle", { n: s.tasks.length })}</h3>
         {s.tasks.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">작업을 찾지 못했습니다. 지시를 다시 입력해 주세요.</p>
+          <p className="mt-2 text-sm text-muted">{t("manager.noTasks")}</p>
         ) : (
           <ol className="mt-3 space-y-3">
-            {s.tasks.map((t, i) => (
-              <li key={t.id} className="rounded-xl border border-line bg-white p-4">
-                <div className="flex items-start gap-3">
-                  <span className="shrink-0 w-7 h-7 rounded-full bg-[#1b1a17] text-white text-sm font-extrabold grid place-items-center">
-                    {i + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="font-extrabold text-[1.02rem] leading-snug">{t.title_ko}</div>
-                    <div className="mt-2 grid sm:grid-cols-2 gap-x-5 gap-y-1.5 text-[0.86rem]">
-                      <Fact label="품목" value={t.item ?? "—"} />
-                      <Fact
-                        label="수량"
-                        value={
-                          t.quantity
-                            ? `${t.quantity.raw} (${t.quantity.value ?? "?"}${t.quantity.unit ?? ""})${
-                                t.quantity.normalized && t.quantity.normalized.note
-                                  ? ` → ${t.quantity.normalized.value}${t.quantity.normalized.unit} · ${t.quantity.normalized.note}`
-                                  : ""
-                              }${t.quantity.clarified ? " · 점주 확인 수량" : ""}`
-                            : "원문에 없음"
-                        }
-                      />
-                      <Fact
-                        label="기한"
-                        value={
-                          t.deadline
-                            ? `${t.deadline.raw}${t.deadline.time ? ` → ${t.deadline.time}` : t.deadline.needs_am_pm ? " → 오전/오후 확인 필요" : ""}`
-                            : "—"
-                        }
-                      />
-                      <Fact label="장소" value={t.location ?? "—"} />
-                      <Fact label="소요 시간" value={t.duration_ko ?? "—"} />
-                      <Fact label="확인 메모" value={t.note_ko ?? "—"} />
-                    </div>
-                    <div className="mt-2 text-[0.78rem] text-muted">
-                      원문 구절: “{t.source_clause}”
+            {s.tasks.map((tItem, i) => {
+              const titleEn = `${enAction(tItem.action_code, tItem.action_ko)} ${enItemName(tItem.item ?? "")}`.trim();
+              return (
+                <li key={tItem.id} className="rounded-xl border border-line bg-white p-4">
+                  <div className="flex items-start gap-3">
+                    <span className="shrink-0 w-7 h-7 rounded-full bg-[#1b1a17] text-white text-sm font-extrabold grid place-items-center">
+                      {i + 1}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-extrabold text-[1.02rem] leading-snug">
+                        {en ? titleEn || tItem.title_ko : tItem.title_ko}
+                      </div>
+                      {en && <div className="text-[0.74rem] text-muted">KO: {tItem.title_ko}</div>}
+                      <div className="mt-2 grid sm:grid-cols-2 gap-x-5 gap-y-1.5 text-[0.86rem]">
+                        <Fact
+                          label={t("manager.factItem")}
+                          value={en ? enItemName(tItem.item ?? "") || "—" : tItem.item ?? "—"}
+                        />
+                        <Fact
+                          label={t("manager.factQty")}
+                          value={
+                            en
+                              ? qtyEnglish(tItem.quantity, t("manager.notInSource")) +
+                                (tItem.quantity?.clarified ? ` · ${t("manager.clarifiedQty")}` : "")
+                              : tItem.quantity
+                                ? `${tItem.quantity.raw} (${tItem.quantity.value ?? "?"}${tItem.quantity.unit ?? ""})${
+                                    tItem.quantity.normalized && tItem.quantity.normalized.note
+                                      ? ` → ${tItem.quantity.normalized.value}${tItem.quantity.normalized.unit} · ${tItem.quantity.normalized.note}`
+                                      : ""
+                                  }${tItem.quantity.clarified ? " · 점주 확인 수량" : ""}`
+                                : "원문에 없음"
+                          }
+                        />
+                        <Fact
+                          label={t("manager.factDeadline")}
+                          value={
+                            tItem.deadline
+                              ? en
+                                ? `${enDeadlineRaw(tItem.deadline.raw)}${
+                                    tItem.deadline.time
+                                      ? ` → ${tItem.deadline.time}`
+                                      : tItem.deadline.needs_am_pm
+                                        ? ` ${t("manager.needAmPm")}`
+                                        : ""
+                                  }`
+                                : `${tItem.deadline.raw}${tItem.deadline.time ? ` → ${tItem.deadline.time}` : tItem.deadline.needs_am_pm ? " → 오전/오후 확인 필요" : ""}`
+                              : "—"
+                          }
+                        />
+                        <Fact
+                          label={t("manager.factLocation")}
+                          value={tItem.location ? (en ? enLocation(tItem.location) : tItem.location) : "—"}
+                        />
+                        <Fact
+                          label={t("manager.factDuration")}
+                          value={tItem.duration_ko ? (en ? enDuration(tItem.duration_ko) : tItem.duration_ko) : "—"}
+                        />
+                        <Fact
+                          label={t("manager.factNote")}
+                          value={tItem.note_ko ? (en ? enNote(tItem.note_ko) : tItem.note_ko) : "—"}
+                        />
+                      </div>
+                      <div className="mt-2 text-[0.78rem] text-muted">
+                        {t("manager.sourceClause", { text: tItem.source_clause })}
+                      </div>
                     </div>
                   </div>
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ol>
         )}
       </section>
@@ -630,7 +724,7 @@ function TaskDetail(props: {
       {/* Translations & verification */}
       <section className="card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-extrabold text-[1.05rem]">모국어 번역 · 역번역 검증</h3>
+          <h3 className="font-extrabold text-[1.05rem]">{t("manager.trTitle")}</h3>
           {task.verification && (
             <div className="flex gap-1.5">
               <span
@@ -640,7 +734,10 @@ function TaskDetail(props: {
                     : "bg-danger-soft text-danger border-[#f3b9b3]"
                 }`}
               >
-                VI 검증 {task.verification.vi.ok ? "통과 ✅" : "실패 ✗"} · {task.verification.vi.checked.length}개 대조
+                {t("manager.viVerify", {
+                  status: task.verification.vi.ok ? t("manager.verifyPass") : t("manager.verifyFail"),
+                  n: task.verification.vi.checked.length,
+                })}
               </span>
               <span
                 className={`chip border ${
@@ -649,49 +746,62 @@ function TaskDetail(props: {
                     : "bg-danger-soft text-danger border-[#f3b9b3]"
                 }`}
               >
-                ZH 검증 {task.verification.zh.ok ? "통과 ✅" : "실패 ✗"} · {task.verification.zh.checked.length}개 대조
+                {t("manager.zhVerify", {
+                  status: task.verification.zh.ok ? t("manager.verifyPass") : t("manager.verifyFail"),
+                  n: task.verification.zh.checked.length,
+                })}
               </span>
             </div>
           )}
         </div>
         {!task.translations ? (
-          <p className="mt-2 text-sm text-muted">
-            모호성 확인과 안전 검증을 통과하면 번역·역번역 검증·되읽기 질문이 자동으로 생성됩니다. (현재는 차단 상태)
-          </p>
+          <p className="mt-2 text-sm text-muted">{t("manager.trEmpty")}</p>
         ) : (
           <div className="mt-3 grid md:grid-cols-2 gap-3">
-            {(["vi", "zh"] as const).map((lang) => {
-              const tr = task.translations![lang];
-              const vr = task.verification?.[lang];
+            {(["vi", "zh"] as const).map((l) => {
+              const trItem = task.translations![l];
+              const vr = task.verification?.[l];
               return (
-                <div key={lang} className="rounded-xl border border-line bg-[#faf8f2] p-3.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-extrabold text-sm">{lang === "vi" ? "Tiếng Việt · 베트남어" : "简体中文 · 중국어"}</span>
+                <div key={l} className="rounded-xl border border-line bg-[#faf8f2] p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-extrabold text-sm">{l === "vi" ? t("manager.langVi") : t("manager.langZh")}</span>
                     <span className="chip bg-white border border-line text-muted">
-                      {lang === "vi" ? "텍스트 전용 (Polly 미지원)" : "듣기 지원 (Polly cmn-CN)"}
+                      {l === "vi" ? t("manager.viMode") : t("manager.zhMode")}
                     </span>
                   </div>
-                  <div className="mt-2 text-xs text-muted">{tr.headline}</div>
+                  <div className="mt-2 text-xs text-muted">{trItem.headline}</div>
                   <ol className="mt-1.5 space-y-1.5">
-                    {tr.steps.map((st, i) => (
+                    {trItem.steps.map((st, i) => (
                       <li key={st.task_id} className="text-[0.86rem] leading-snug">
-                        <b>{i + 1}. {st.title}</b>
+                        <b>
+                          {i + 1}. {st.title}
+                        </b>
                         <div className="text-muted text-[0.78rem]">
                           {[st.quantity_text, st.deadline_text, st.duration_text, st.location_text, st.note_text]
                             .filter(Boolean)
                             .join(" · ")}
                         </div>
+                        {en && (
+                          <div className="text-[0.75rem] font-semibold text-ink/80">EN: {enStepGloss(task, st.task_id)}</div>
+                        )}
                         <div className="text-[0.72rem] text-muted">KO: {st.source_ko}</div>
                       </li>
                     ))}
                   </ol>
-                  {tr.safety.map((sf) => (
+                  {trItem.safety.map((sf) => (
                     <div key={sf.id} className="mt-1.5 text-[0.8rem] font-bold text-danger">
                       ⚠ {sf.badge}: {sf.text}
+                      {en && (
+                        <span className="block text-[0.74rem] font-semibold text-ink/80">
+                          EN: {enSafetyGloss(task, sf.id)}
+                        </span>
+                      )}
                     </div>
                   ))}
                   {vr && !vr.ok && (
-                    <div className="mt-2 text-[0.78rem] text-danger font-bold">검증 실패: {vr.issues.join(", ")}</div>
+                    <div className="mt-2 text-[0.78rem] text-danger font-bold">
+                      {t("manager.verifyFailed", { issues: vr.issues.map(translateServerKo).join(", ") })}
+                    </div>
                   )}
                 </div>
               );
@@ -704,15 +814,8 @@ function TaskDetail(props: {
       <section className="card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="font-extrabold text-[1.05rem]">발송 · 진행 상황</h3>
-            <p className="text-sm text-muted mt-0.5">
-              {task.status === "needs_clarification" && "확인 질문과 안전 확인을 마쳐야 발송 버튼이 열립니다."}
-              {task.status === "blocked" && "안전 검증 실패로 차단된 지시는 발송할 수 없습니다."}
-              {task.status === "ready" && "모든 게이트를 통과했습니다. 발송 버튼을 누르세요."}
-              {task.status === "sent" && "발송됨 — 근로자 화면에서 되읽기 확인을 기다리는 중입니다."}
-              {task.status === "understood" && "근로자가 되읽기 이해 확인을 통과했습니다. 체크 완료를 기다립니다."}
-              {task.status === "completed" && "모든 체크리스트가 완료되었습니다."}
-            </p>
+            <h3 className="font-extrabold text-[1.05rem]">{t("manager.sendTitle")}</h3>
+            <p className="text-sm text-muted mt-0.5">{t(`manager.hint.${task.status}` as StrKey)}</p>
           </div>
           {!sent ? (
             <button
@@ -721,21 +824,23 @@ function TaskDetail(props: {
               disabled={!task.gate.can_send || props.busy === "send"}
               onClick={() => props.sendTask()}
             >
-              {props.busy === "send" ? "발송 중…" : "근로자에게 발송하기 →"}
+              {props.busy === "send" ? t("manager.sending") : t("manager.btnSend")}
             </button>
           ) : (
-            <span className={`chip text-base px-4 py-2 ${statusChipClass(task.status)}`}>{STATUS_LABEL[task.status]}</span>
+            <span className={`chip text-base px-4 py-2 ${statusChipClass(task.status)}`}>
+              {t(STATUS_KEY[task.status])}
+            </span>
           )}
         </div>
 
         {sent && (
           <div className="mt-4 grid sm:grid-cols-2 gap-3">
             <div className="rounded-xl border border-line bg-[#faf8f2] p-3.5" data-testid="worker-progress">
-              <div className="text-xs font-bold text-muted">발송 시각</div>
+              <div className="text-xs font-bold text-muted">{t("manager.sentAt")}</div>
               <div className="font-extrabold">{fmtTime(task.sent_at)}</div>
-              <div className="text-xs font-bold text-muted mt-3">체크리스트 진행</div>
+              <div className="text-xs font-bold text-muted mt-3">{t("manager.checklistProgress")}</div>
               <div className="font-extrabold">
-                {doneCount}/{s.tasks.length} 항목 체크됨
+                {t("manager.itemsChecked", { done: doneCount, total: s.tasks.length })}
               </div>
               <div className="mt-1.5 h-2 rounded-full bg-[#e7e2d6] overflow-hidden">
                 <div
@@ -743,9 +848,9 @@ function TaskDetail(props: {
                   style={{ width: `${s.tasks.length ? (doneCount / s.tasks.length) * 100 : 0}%` }}
                 />
               </div>
-              <div className="text-xs font-bold text-muted mt-3">근로자별 이해 확인 · 완료 현황</div>
+              <div className="text-xs font-bold text-muted mt-3">{t("manager.perWorker")}</div>
               <div className="mt-1.5 space-y-1.5">
-                {workers.length === 0 && <div className="text-sm text-muted">아직 되읽기 시도가 없습니다.</div>}
+                {workers.length === 0 && <div className="text-sm text-muted">{t("manager.noAttempts")}</div>}
                 {workers.map((w) => (
                   <div key={w.worker_id} className="rounded-lg border border-line bg-white px-2.5 py-2 text-[0.82rem]" data-testid={`worker-row-${w.worker_id}`}>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -753,33 +858,46 @@ function TaskDetail(props: {
                       <span className="chip bg-[#eef0f4] text-[#3d4a5c] border border-[#cfd6e0] text-[0.68rem]">{w.lang.toUpperCase()}</span>
                       {w.passed ? (
                         <span className="font-extrabold text-brand">
-                          이해 확인됨 ✅{w.attempts > 1 ? ` · ${w.attempts}차 시도` : ""}{w.auto ? " · 데모 자동" : ""}
+                          {t("manager.understoodRow", {
+                            attempt: w.attempts > 1 ? t("manager.attemptSuffix", { n: w.attempts }) : "",
+                            auto: w.auto ? t("manager.demoAutoSuffix") : "",
+                          })}
                         </span>
                       ) : (
                         <span className="font-bold text-warn">
-                          되읽기 대기{w.attempts ? ` · 오답 ${w.lastWrong ?? 0}개 감지` : ""}
+                          {t("manager.awaitingReadback", {
+                            wrong: w.attempts ? t("manager.wrongSuffix", { n: w.lastWrong ?? 0 }) : "",
+                          })}
                         </span>
                       )}
-                      <span className="ml-auto font-bold">{w.checked}/{s.tasks.length} 완료</span>
+                      <span className="ml-auto font-bold">{t("manager.doneCount", { n: w.checked, total: s.tasks.length })}</span>
                     </div>
                   </div>
                 ))}
               </div>
-              <p className="text-[0.72rem] text-muted mt-2">되읽기를 통과한 근로자만 체크할 수 있습니다 — 한 항목은 한 사람이 체크하며, 체크한 사람이 모두 통과하면 카드가 완료됩니다.</p>
+              <p className="text-[0.72rem] text-muted mt-2">{t("manager.readbackRule")}</p>
             </div>
             <div className="rounded-xl border border-line bg-white p-3.5">
-              <div className="text-xs font-bold text-muted mb-1.5">되읽기 확인 기록</div>
+              <div className="text-xs font-bold text-muted mb-1.5">{t("manager.readbackHistory")}</div>
               {task.confirmations.length === 0 ? (
-                <p className="text-sm text-muted">아직 근로자의 되읽기 시도가 없습니다.</p>
+                <p className="text-sm text-muted">{t("manager.noAttempts2")}</p>
               ) : (
                 <ul className="space-y-1.5">
                   {task.confirmations.map((c) => (
                     <li key={c.id} className="text-[0.85rem] flex items-start gap-2">
                       <span className="mt-0.5">{c.passed ? "✅" : "❌"}</span>
                       <span>
-                        <b>{c.member_name}</b> · {c.lang.toUpperCase()} · {c.attempt}차 시도 ·{" "}
-                        {c.passed ? "통과" : `오답 ${c.wrong_count}개 감지 → 더 쉬운 말로 재설명`}
-                        {c.auto && <span className="chip ml-1 bg-warn-soft text-warn border border-[#f0d5a6] text-[0.65rem]">데모 자동</span>}
+                        {t("manager.attemptFormat", {
+                          name: c.member_name,
+                          lang: c.lang.toUpperCase(),
+                          n: c.attempt,
+                          result: c.passed ? t("manager.historyPassed") : t("manager.historyWrong", { k: c.wrong_count }),
+                        })}
+                        {c.auto && (
+                          <span className="chip ml-1 bg-warn-soft text-warn border border-[#f0d5a6] text-[0.65rem]">
+                            {t("manager.demoAuto")}
+                          </span>
+                        )}
                         <span className="text-muted text-xs ml-1">{fmtTime(c.created_at)}</span>
                       </span>
                     </li>
@@ -792,22 +910,22 @@ function TaskDetail(props: {
 
         {sent && (
           <div className="mt-3 rounded-xl border border-line bg-[#faf8f2] p-3.5" data-testid="worker-qr">
-            <div className="text-xs font-bold text-muted mb-2">근로자 화면 즉시 열기 — 휴대폰으로 QR 스캔 (외부 서비스 없이 서버에서 생성)</div>
+            <div className="text-xs font-bold text-muted mb-2">{t("manager.qrTitle")}</div>
             <div className="flex flex-wrap items-center gap-4">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={`/api/qr?task=${task.id}&lang=vi`}
-                alt="근로자 화면 QR (Tiếng Việt)"
+                alt={t("manager.qrAlt")}
                 width={120}
                 height={120}
                 className="w-[120px] h-[120px] rounded-lg border border-line bg-white"
               />
               <div className="flex flex-col gap-2">
                 <a className="btn btn-dark text-sm" href={`/worker?task=${task.id}&lang=vi`}>
-                  🇻🇳 Tiếng Việt 근로자 화면 열기 →
+                  {t("manager.openVi")}
                 </a>
                 <a className="btn btn-ghost text-sm" href={`/worker?task=${task.id}&lang=zh`}>
-                  🇨🇳 中文 근로자 화면 열기 →
+                  {t("manager.openZh")}
                 </a>
               </div>
             </div>
@@ -816,19 +934,36 @@ function TaskDetail(props: {
 
         {/* What AWS did for this request */}
         <div className="mt-3 rounded-xl border border-line bg-white p-3.5 text-[0.8rem]" data-testid="aws-trace">
-          <div className="text-xs font-bold text-muted mb-1.5">이번 지시에서 AWS가 한 일</div>
+          <div className="text-xs font-bold text-muted mb-1.5">{t("manager.awsTrace")}</div>
           <div className="flex flex-wrap gap-1.5">
             <span className={`chip border ${s.parser === "bedrock" ? "bg-brand-soft text-brand-dark border-[#a9d6bd]" : "bg-white border-line text-ink"}`}>
-              구조화: {s.parser === "bedrock" ? "Amazon Bedrock + 가드 통과" : s.parser === "bedrock+guard-fallback" ? "Bedrock 차단(fail-closed) → 규칙" : "결정적 규칙 파서"}
+              {t("manager.awsStructure", {
+                v:
+                  s.parser === "bedrock"
+                    ? t("manager.awsBedrock")
+                    : s.parser === "bedrock+guard-fallback"
+                      ? t("manager.awsBedrockBlocked")
+                      : t("manager.awsRules"),
+              })}
             </span>
             <span className="chip bg-white border border-line text-ink">
-              번역: {task.translations ? `VI=${task.translations.vi.engine} · ZH=${task.translations.zh.engine}` : "대기"}
+              {t("manager.awsTranslate", {
+                v: task.translations
+                  ? `VI=${task.translations.vi.engine} · ZH=${task.translations.zh.engine}`
+                  : t("manager.awsPending"),
+              })}
             </span>
             <span className={`chip border ${s.grounding.violations.length ? "bg-danger-soft text-danger border-[#f3b9b3]" : "bg-white border-line text-ink"}`}>
-              환각 가드: {s.grounding.violations.length ? `${s.grounding.violations.length}건 차단` : "위반 0건"}
+              {t("manager.awsGuard", {
+                v: s.grounding.violations.length
+                  ? t("manager.awsGuardBlocked", { n: s.grounding.violations.length })
+                  : t("manager.awsGuardClean"),
+              })}
             </span>
             <span className="chip bg-white border border-line text-ink">
-              데이터: {props.modes?.data === "amplify" ? "Amplify Data API (RLS)" : "로컬 파일 저장소"}
+              {t("manager.awsData", {
+                v: props.modes?.data === "amplify" ? t("manager.awsDataAmplify") : t("manager.awsDataFile"),
+              })}
             </span>
           </div>
         </div>
@@ -839,29 +974,34 @@ function TaskDetail(props: {
         <section className="card p-5 sm:p-6">
           <div className="flex items-center gap-2">
             <QuestionIcon className="w-5 h-5 text-brand" />
-            <h3 className="font-extrabold text-[1.05rem]">근로자 질문 (한국어 번역)</h3>
-            <span className="chip bg-white border border-line text-muted">{task.questions.length}개</span>
+            <h3 className="font-extrabold text-[1.05rem]">{t("manager.questionsTitle")}</h3>
+            <span className="chip bg-white border border-line text-muted">{task.questions.length}</span>
           </div>
           {task.questions.length === 0 ? (
-            <p className="mt-2 text-sm text-muted">아직 도착한 질문이 없습니다. 근로자 화면에서 질문하면 여기에 한국어로 표시됩니다.</p>
+            <p className="mt-2 text-sm text-muted">{t("manager.questionsEmpty")}</p>
           ) : (
             <ul className="mt-3 space-y-3">
               {task.questions.map((q) => (
                 <li key={q.id} className="rounded-xl border border-line bg-white p-3.5">
                   <div className="flex items-center gap-2 text-xs text-muted">
-                    <span className="chip bg-[#eef0f4] text-[#3d4a5c] border border-[#cfd6e0]">{q.lang === "vi" ? "Tiếng Việt" : "中文"}</span>
+                    <span className="chip bg-[#eef0f4] text-[#3d4a5c] border border-[#cfd6e0]">
+                      {q.lang === "vi" ? "Tiếng Việt" : "中文"}
+                    </span>
                     <span>{q.member_name}</span>
                     <span>{fmtTime(q.created_at)}</span>
                     <span className={`chip ml-auto ${q.status === "answered" ? "bg-brand-soft text-brand-dark" : "bg-warn-soft text-warn"}`}>
-                      {q.status === "answered" ? "답변 완료" : "답변 대기"}
+                      {q.status === "answered" ? t("manager.answered") : t("manager.pendingAnswer")}
                     </span>
                   </div>
-                  <div className="mt-1.5 text-[0.85rem] text-muted">원문: “{q.text_orig}”</div>
+                  <div className="mt-1.5 text-[0.85rem] text-muted">{t("manager.original", { text: q.text_orig })}</div>
                   <div className="mt-1 text-[1.02rem] font-extrabold">→ {q.text_ko}</div>
+                  {en && <div className="text-[0.78rem] text-muted">EN: {tr(q.text_ko)}</div>}
                   {q.status === "answered" ? (
                     <div className="mt-2 rounded-lg bg-brand-soft border border-[#a9d6bd] p-2.5 text-[0.88rem]">
-                      <div className="font-bold text-brand-dark">내 답변: {q.answer_ko}</div>
-                      <div className="text-[0.8rem] text-muted mt-0.5">근로자 화면 표시: “{q.answer_translated}”</div>
+                      <div className="font-bold text-brand-dark">{t("manager.myAnswer", { a: q.answer_ko ?? "" })}</div>
+                      <div className="text-[0.8rem] text-muted mt-0.5">
+                        {t("manager.workerShows", { a: q.answer_translated ?? "" })}
+                      </div>
                     </div>
                   ) : (
                     <div className="mt-2">
@@ -870,25 +1010,26 @@ function TaskDetail(props: {
                           <button
                             key={qa}
                             type="button"
-                            className="btn btn-ghost text-[0.8rem] min-h-[38px] py-1 px-2.5"
+                            className="btn btn-ghost text-[0.8rem] min-h-[38px] py-1 px-2.5 flex-col gap-0"
                             onClick={() => {
                               props.setAnswerDrafts((p) => ({ ...p, [q.id]: qa }));
                             }}
                           >
-                            {qa}
+                            <span>{qa}</span>
+                            {en && <span className="text-[0.65rem] font-medium opacity-70">{tr(qa)}</span>}
                           </button>
                         ))}
                       </div>
                       <div className="mt-2 flex gap-2">
                         <input
                           className="input"
-                          placeholder="한국어로 답변 입력"
+                          placeholder={t("manager.answerPlaceholder")}
                           value={props.answerDrafts[q.id] ?? ""}
                           onChange={(e) => props.setAnswerDrafts((p) => ({ ...p, [q.id]: e.target.value }))}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") props.submitAnswer(q.id);
                           }}
-                          aria-label="질문 답변"
+                          aria-label={t("manager.answerAria")}
                         />
                         <button
                           type="button"
@@ -896,7 +1037,7 @@ function TaskDetail(props: {
                           disabled={props.busy === `answer:${q.id}`}
                           onClick={() => props.submitAnswer(q.id)}
                         >
-                          답변 보내기
+                          {t("manager.btnSendAnswer")}
                         </button>
                       </div>
                     </div>
@@ -910,12 +1051,12 @@ function TaskDetail(props: {
 
       {/* Audit */}
       <details className="card p-4 text-sm">
-        <summary className="font-bold cursor-pointer select-none">감사 로그 (audit) · {task.audit.length}건</summary>
+        <summary className="font-bold cursor-pointer select-none">{t("manager.audit", { n: task.audit.length })}</summary>
         <ul className="mt-2 space-y-1 text-[0.8rem] text-muted mono">
           {[...task.audit].reverse().map((a, i) => (
             <li key={i}>
               {fmtTime(a.at)} · {a.event}
-              {a.detail ? ` — ${a.detail}` : ""}
+              {a.detail ? ` — ${tr(a.detail)}` : ""}
             </li>
           ))}
         </ul>
@@ -927,7 +1068,7 @@ function TaskDetail(props: {
 function Fact({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex gap-2">
-      <span className="shrink-0 w-[4.2rem] text-muted text-[0.78rem] font-bold pt-0.5">{label}</span>
+      <span className="shrink-0 w-[5.6rem] text-muted text-[0.78rem] font-bold pt-0.5">{label}</span>
       <span className="font-semibold break-keep">{value}</span>
     </div>
   );

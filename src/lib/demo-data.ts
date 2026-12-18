@@ -6,6 +6,15 @@ import type { WorkerLang } from "./schema";
 // All names and cases are imaginary demo data (no real store, no real person).
 // ---------------------------------------------------------------------------
 
+export interface ScenarioEn {
+  badge: string;
+  title: string;
+  subtitle: string;
+  expectation: string;
+  /** Plain-English meaning of the Korean source instruction (for the EN UI). */
+  source_summary: string;
+}
+
 export interface DemoScenario {
   key: string;
   badge: string;
@@ -13,6 +22,8 @@ export interface DemoScenario {
   subtitle: string;
   expectation: string;
   source: string;
+  /** English UI copy (the Korean source text stays exactly as the chef wrote it). */
+  en: ScenarioEn;
   accent: "green" | "amber" | "red" | "blue";
   parseOptions?: ParseOptions;
   /** quick-fill answers for the clarification questions (match by term substring) */
@@ -30,6 +41,14 @@ export const DEMO_SCENARIOS: DemoScenario[] = [
     expectation: "확인 필요(발송 차단) → 기준 입력 → 안전 확인 → 발송",
     source:
       "뼈구이 5kg 냉동고에서 꺼내서 찬물에 해동하고, 양념 재료는 적당히 넣어서 30분 재워. 그다음 1인분씩 소분해서 냉장고 1층에 넣어 둬. 화기 조심하고 손 씻고.",
+    en: {
+      badge: "Scenario A",
+      title: "Galbi: thaw · marinate · portion",
+      subtitle: "A vague amount (‘적당히’ = “as needed”) → the store's own standard must be confirmed. Includes fire and hygiene safety items.",
+      expectation: "Needs clarification (send blocked) → enter standard → safety review → send",
+      source_summary:
+        "Take 5 kg of galbi (pork ribs) out of the freezer, thaw in cold water, add seasoning ‘as needed’ and marinate for 30 minutes. Then portion into single servings and store on fridge shelf 1. Watch the flame and wash your hands.",
+    },
     accent: "amber",
     parseOptions: {
       vagueSuggestions: ["뼈구이 1kg당 양념 100g", "1kg당 간장 50ml · 설탕 20g · 마늘 10g"],
@@ -49,6 +68,14 @@ export const DEMO_SCENARIOS: DemoScenario[] = [
     expectation: "단위 확인(1박스=10kg, 1솥=30인분, 18:00) → 발송 → 되읽기 오답 감지 → 이해 확인됨 ✅",
     source:
       "양파 두 박스 썰어서 냉장고 2층에 넣고, 김치찌개 한 솥 끓여 놓아라. 6시 전에 끝내고. 오늘 땅콩 알레르기 손님 있으니까 땅콩 들어간 거 절대 내보내면 안 돼.",
+    en: {
+      badge: "Scenario B",
+      title: "Onions 2 boxes · Kimchi stew 1 pot · Peanut allergy",
+      subtitle: "3 ambiguities (‘box · pot · 6 o'clock’) + a safety badge. The main scenario of the 15-second wrong-answer demo.",
+      expectation: "Confirm units (1 box = 10 kg, 1 pot = 30 servings, 18:00) → send → read-back wrong answer caught → understanding confirmed ✅",
+      source_summary:
+        "Slice two boxes of onions and put them on fridge shelf 2; make one pot of kimchi stew. Finish before 6 o'clock. Today there is a customer with a peanut allergy, so never serve anything containing peanuts.",
+    },
     accent: "green",
     parseOptions: {
       unitSuggestions: { 박스: ["10kg", "20kg", "5kg"], 솥: ["30인분", "20인분", "10인분"] },
@@ -78,6 +105,14 @@ export const DEMO_SCENARIOS: DemoScenario[] = [
     expectation: "검증 실패 → 발송 차단 (원문을 고치기 전까지 절대 발송 불가)",
     source:
       "오늘 새우 알레르기 손님 있으니까 새우 들어간 거 절대 내보내면 안 돼. 점심에 새우 볶음밥 10인분 만들어 놓고, 주방 바닥 좀 닦아 놔.",
+    en: {
+      badge: "Scenario C",
+      title: "Shrimp allergy warning + shrimp fried rice (safety verification fails)",
+      subtitle: "The source contains both an allergy warning and a task using the same ingredient (shrimp) → send blocked (fail-closed).",
+      expectation: "Verification failed → send blocked (can never be sent until the source is fixed)",
+      source_summary:
+        "Today there is a customer with a shrimp allergy, so never serve anything containing shrimp. For lunch, make shrimp fried rice for 10 servings and wipe the kitchen floor.",
+    },
     accent: "red",
     presets: [],
     quick_questions: {
@@ -92,6 +127,8 @@ export interface CompletedSample {
   key: string;
   title: string;
   source: string;
+  enTitle: string;
+  enSummary: string;
   parseOptions?: ParseOptions;
 }
 
@@ -99,6 +136,8 @@ export const COMPLETED_SAMPLE: CompletedSample = {
   key: "completed-sample",
   title: "완료된 카드 예시 — 김치찌개 10인분 (어제 마감)",
   source: "김치찌개 10인분 끓여서 냉장고 3층에 넣어 둬. 오후 5시 전까지.",
+  enTitle: "Completed card sample — kimchi stew for 10 (closed yesterday)",
+  enSummary: "Boil kimchi stew for 10 servings and put it on fridge shelf 3, before 5 p.m.",
 };
 
 export const HALLUCINATION_DEMO = {
@@ -107,6 +146,12 @@ export const HALLUCINATION_DEMO = {
   source: "김치찌개 한 솥 끓여 놓아라. 6시 전에 끝내고.",
   explanation:
     "모의 AI 초안이 원문에 없는 ‘돼지고기 2kg’과 ‘20분/20:00’을 만들어 넣으려 합니다. 결정적 가드가 원문과 대조해 즉시 차단(fail-closed)합니다.",
+  en: {
+    title: "AI hallucination guard — blocks ingredients and quantities not in the source",
+    explanation:
+      "A mock AI draft tries to add ‘pork 2 kg’ and ‘20 minutes / 20:00’, neither of which is in the source. The deterministic guard compares the draft with the source and blocks it immediately (fail-closed).",
+    source_summary: "Make one pot of kimchi stew. Finish before 6 o'clock.",
+  },
   candidate: {
     tasks: [
       {

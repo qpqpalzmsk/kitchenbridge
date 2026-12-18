@@ -1,40 +1,43 @@
 {
-  "base": "http://127.0.0.1:33091",
+  "base": "http://127.0.0.1:59377",
+  "ui_lang": "en",
   "screenshots": [
-    "01-home-desktop-1440.png",
-    "02-manager-clarify-blocked-desktop-1440.png",
-    "03-manager-safety-conflict-blocked-desktop-1440.png",
-    "04-demo-idle-desktop-1440.png",
-    "05-demo-step1-clarify-blocked-desktop-1440.png",
-    "06-demo-step2-vi-checklist-quiz-desktop-1440.png",
-    "07-demo-step3-wrong-detected-desktop-1440.png",
-    "08-demo-step4-understood-desktop-1440.png",
-    "09-demo-step5-question-ko-desktop-1440.png",
-    "10-demo-step6-answer-sent-desktop-1440.png",
-    "11-demo-step7-done-desktop-1440.png",
-    "12-demo-guard-hallucination-blocked-desktop-1440.png",
-    "13-demo-guard-clean-passed-desktop-1440.png",
-    "14-manager-understood-after-demo-desktop-1440.png",
-    "26-manager-per-worker-qr-desktop-1440.png",
-    "15-manager-ready-to-send-desktop-1440.png",
-    "16-worker-vi-s1-checklist-mobile-390.png",
-    "17-worker-vi-readback-wrong-mobile-390.png",
-    "18-worker-vi-readback-passed-mobile-390.png",
-    "19-worker-vi-all-done-mobile-390.png",
-    "27-worker-vi-listen-mobile-390.png",
-    "20-worker-zh-checklist-mobile-390.png",
-    "21-worker-zh-listen-mobile-390.png",
-    "22-worker-vi-question-asked-mobile-390.png",
-    "23-manager-question-translated-desktop-1440.png",
-    "24-manager-answer-sent-desktop-1440.png",
-    "25-worker-vi-answer-received-mobile-390.png",
-    "30-home-mobile-390.png",
-    "31-manager-clarify-blocked-mobile-390.png",
-    "32-demo-step1-clarify-mobile-390.png",
-    "33-demo-step3-wrong-detected-mobile-390.png",
-    "34-demo-step4-understood-mobile-390.png",
-    "35-worker-vi-checklist-mobile-390.png",
-    "36-manager-safety-conflict-blocked-mobile-390.png"
+    "en-01-home-desktop-1440.png",
+    "en-01b-home-ko-toggle-desktop-1440.png",
+    "en-02-manager-clarify-blocked-desktop-1440.png",
+    "en-03-manager-safety-conflict-blocked-desktop-1440.png",
+    "en-04-demo-idle-desktop-1440.png",
+    "en-05-demo-step1-clarify-blocked-desktop-1440.png",
+    "en-06-demo-step2-vi-checklist-quiz-desktop-1440.png",
+    "en-07-demo-step3-wrong-detected-desktop-1440.png",
+    "en-08-demo-step4-understood-desktop-1440.png",
+    "en-09-demo-step5-question-ko-desktop-1440.png",
+    "en-10-demo-step6-answer-sent-desktop-1440.png",
+    "en-11-demo-step7-done-desktop-1440.png",
+    "en-12-demo-guard-hallucination-blocked-desktop-1440.png",
+    "en-13-demo-guard-clean-passed-desktop-1440.png",
+    "en-14-manager-understood-after-demo-desktop-1440.png",
+    "en-26-manager-per-worker-qr-desktop-1440.png",
+    "en-15-manager-ready-to-send-desktop-1440.png",
+    "en-16-worker-vi-s1-checklist-mobile-390.png",
+    "en-17-worker-vi-readback-wrong-mobile-390.png",
+    "en-18-worker-vi-readback-passed-mobile-390.png",
+    "en-19-worker-vi-all-done-mobile-390.png",
+    "en-27-worker-vi-listen-mobile-390.png",
+    "en-20-worker-zh-checklist-mobile-390.png",
+    "en-21-worker-zh-listen-mobile-390.png",
+    "en-22-worker-vi-question-asked-mobile-390.png",
+    "en-23-manager-question-translated-desktop-1440.png",
+    "en-24-manager-answer-sent-desktop-1440.png",
+    "en-25-worker-vi-answer-received-mobile-390.png",
+    "en-30-home-mobile-390.png",
+    "en-31-manager-clarify-blocked-mobile-390.png",
+    "en-32-demo-step1-clarify-mobile-390.png",
+    "en-33-demo-step3-wrong-detected-mobile-390.png",
+    "en-34-demo-step4-understood-mobile-390.png",
+    "en-35-worker-vi-checklist-mobile-390.png",
+    "en-36-manager-safety-conflict-blocked-mobile-390.png",
+    "en-37-home-ko-query-mobile-390.png"
   ],
   "checks": [
     {
@@ -63,17 +66,47 @@
       "detail": ""
     },
     {
-      "name": "S2 shows unit ambiguity question",
+      "name": "home defaults to English UI",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "S2 shows time ambiguity question",
+      "name": "home nav is English",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "S2 shows allergy safety item",
+      "name": "한국어 toggle switches the UI to Korean",
+      "ok": true,
+      "detail": "http://127.0.0.1:59377/?ui=ko"
+    },
+    {
+      "name": "?ui=ko is reflected in the URL",
+      "ok": true,
+      "detail": "http://127.0.0.1:59377/?ui=ko"
+    },
+    {
+      "name": "EN toggle switches the UI back to English",
+      "ok": true,
+      "detail": "http://127.0.0.1:59377/?ui=en"
+    },
+    {
+      "name": "S2 shows English unit ambiguity question",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "S2 shows English time ambiguity question",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "S2 shows English allergy safety item",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "S2 keeps the Korean source text and KO lines",
       "ok": true,
       "detail": ""
     },
@@ -81,6 +114,11 @@
       "name": "S2 send blocked before clarification (409)",
       "ok": true,
       "detail": "http 409"
+    },
+    {
+      "name": "S3 shows English safety-conflict message",
+      "ok": true,
+      "detail": ""
     },
     {
       "name": "S3 send blocked by safety conflict (409)",
@@ -93,12 +131,27 @@
       "detail": "http 409"
     },
     {
-      "name": "wrong answer detected within 15 seconds",
+      "name": "demo EN adds English gloss for the Vietnamese safety banner",
       "ok": true,
-      "detail": "⏱ 오답 감지 0.8초"
+      "detail": ""
     },
     {
-      "name": "grounding diff shows blocked fields",
+      "name": "demo EN adds English gloss for checklist steps",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "wrong answer detected within 15 seconds",
+      "ok": true,
+      "detail": "⏱ Wrong answer caught 1.2s"
+    },
+    {
+      "name": "wrong-answer explanation has an English gloss",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "grounding diff shows English labels and blocked fields",
       "ok": true,
       "detail": ""
     },
@@ -113,12 +166,22 @@
       "detail": ""
     },
     {
+      "name": "guard diff field labels are English (Quantity/Time/Location)",
+      "ok": true,
+      "detail": "AI draft field diff — 6 of 11 blocked\nIngredient\n김치찌개\nQuantity\n한 솥\nTime\n6시 전\nIngredient\n돼지고기\n✕\nQuantity\n2kg\n✕\nTitle\n돼지고기 2kg 추가\n✕\nIngredient\n김치찌개\nTime\n20분\n✕\nLocation\n냉장고 2층\n✕\nTitle\n김치찌개 20분 더 끓이기\n✕\nTi"
+    },
+    {
       "name": "manager sees 2 read-back attempts (wrong then pass)",
       "ok": true,
       "detail": ""
     },
     {
       "name": "per-worker row names the demo worker",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AWS trace card is English",
       "ok": true,
       "detail": ""
     },
@@ -143,6 +206,11 @@
       "detail": ""
     },
     {
+      "name": "S1 shows English safety gloss + unit dict entry",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "S1 send accepted after gate passes",
       "ok": true,
       "detail": ""
@@ -158,6 +226,11 @@
       "detail": ""
     },
     {
+      "name": "worker EN shows English guide labels + step glosses",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "check rows are locked before read-back passes",
       "ok": true,
       "detail": ""
@@ -168,6 +241,11 @@
       "detail": ""
     },
     {
+      "name": "worker mobile EN has no horizontal overflow",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
       "name": "S1 completes after readback pass + all checks",
       "ok": true,
       "detail": "completed"
@@ -175,12 +253,12 @@
     {
       "name": "checks record who & when (worker_id + at)",
       "ok": true,
-      "detail": "{\"task-1\": {\"worker_id\": \"vi-7b8e5e82\", \"at\": \"2026-12-18T12:35:34.612Z\"}, \"task-2\": {\"worker_id\": \"vi-7b8e5e82\", \"at\": \"2026-12-18T12:35:34.879Z\"}, \"task-3\": {\"worker_id\": \"vi-7b8e5e82\", \"at\": \"2026-"
+      "detail": "{\"task-1\": {\"worker_id\": \"vi-c17304fa\", \"at\": \"2026-12-18T13:46:15.063Z\"}, \"task-2\": {\"worker_id\": \"vi-c17304fa\", \"at\": \"2026-12-18T13:46:15.344Z\"}, \"task-3\": {\"worker_id\": \"vi-c17304fa\", \"at\": \"2026-"
     },
     {
-      "name": "vi listen shows device-voice / honest fallback notice",
+      "name": "vi listen shows device-voice / honest fallback notice (EN)",
       "ok": true,
-      "detail": "Thiết bị này không có giọng đọc tiếng Việt — hãy đọc chữ lớn bên dưới (Amazon Polly không hỗ trợ tiếng Việt)."
+      "detail": "No matching voice on this device — read the large text below."
     },
     {
       "name": "zh listen gives Polly/Web Speech/fallback notice",
@@ -188,35 +266,70 @@
       "detail": ""
     },
     {
-      "name": "home mobile has no horizontal overflow",
+      "name": "home mobile EN has no horizontal overflow",
       "ok": true,
       "detail": "overflow=0px"
     },
     {
-      "name": "manager mobile has no horizontal overflow",
+      "name": "EN | 한국어 switch is visible on mobile",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "manager mobile EN has no horizontal overflow",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "demo step 1 mobile EN has no horizontal overflow",
       "ok": true,
       "detail": "overflow=0px"
     },
     {
       "name": "mobile: wrong answer detected within 15s",
       "ok": true,
-      "detail": "⏱ 오답 감지 0.4초"
+      "detail": "⏱ Wrong answer caught 0.4s"
     },
     {
-      "name": "demo mobile has no horizontal overflow",
+      "name": "demo mobile EN has no horizontal overflow",
       "ok": true,
       "detail": "overflow=0px"
     },
     {
-      "name": "worker mobile has no horizontal overflow",
+      "name": "worker mobile EN has no horizontal overflow",
       "ok": true,
       "detail": "overflow=0px"
+    },
+    {
+      "name": "manager safety conflict mobile EN has no horizontal overflow",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "?ui=ko query param renders the Korean UI",
+      "ok": true,
+      "detail": "http://127.0.0.1:59377/?ui=ko"
+    },
+    {
+      "name": "home mobile KO has no horizontal overflow",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "cookie keeps the Korean choice on the next page load",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "EN toggle returns to English and persists",
+      "ok": true,
+      "detail": "http://127.0.0.1:59377/?ui=en"
     }
   ],
   "timer": {
-    "text": "⏱ 오답 감지 0.8초",
-    "seconds": 0.8,
-    "mobile_text": "⏱ 오답 감지 0.4초",
+    "text": "⏱ Wrong answer caught 1.2s",
+    "seconds": 1.2,
+    "mobile_text": "⏱ Wrong answer caught 0.4s",
     "mobile_seconds": 0.4
   },
   "ok": true

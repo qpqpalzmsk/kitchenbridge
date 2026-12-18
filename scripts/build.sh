@@ -17,12 +17,13 @@ cd "$(dirname "$0")/.."
 export NEXT_TELEMETRY_DISABLED=1
 export RAYON_NUM_THREADS="${RAYON_NUM_THREADS:-1}"
 export UV_THREADPOOL_SIZE="${UV_THREADPOOL_SIZE:-2}"
-export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=1200 --max-semi-space-size=8}"
+export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=900 --max-semi-space-size=8}"
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-1}"
 
 NEXT_BIN="${NEXT_BIN:-node_modules/.bin/next}"
 
 ok=0
-for attempt in 1 2 3; do
+for attempt in 1 2 3 4 5 6 7 8; do
   rm -rf .next
   if "$NEXT_BIN" build --experimental-build-mode compile; then
     ok=1

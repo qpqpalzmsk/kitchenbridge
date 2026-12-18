@@ -1,6 +1,6 @@
 # KitchenBridge
 
-![Next.js 15](https://img.shields.io/badge/Next.js-15-000?logo=nextdotjs&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white) ![AWS Amplify Gen 3](https://img.shields.io/badge/AWS%20Amplify-Gen%203-FF9900?logo=awsamplify&logoColor=white) ![Amazon Bedrock](https://img.shields.io/badge/Amazon-Bedrock-232F3E?logo=amazonaws&logoColor=white) ![tests 19/19](https://img.shields.io/badge/tests-19%2F19%20passing-1b6b45) ![E2E 35/35](https://img.shields.io/badge/Playwright%20E2E-35%2F35%20passing-1b6b45) ![License MIT](https://img.shields.io/badge/license-MIT-1b6b45)
+![Next.js 15](https://img.shields.io/badge/Next.js-15-000?logo=nextdotjs&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white) ![AWS Amplify Gen 3](https://img.shields.io/badge/AWS%20Amplify-Gen%203-FF9900?logo=awsamplify&logoColor=white) ![Amazon Bedrock](https://img.shields.io/badge/Amazon-Bedrock-232F3E?logo=amazonaws&logoColor=white) ![tests 19/19](https://img.shields.io/badge/tests-19%2F19%20passing-1b6b45) ![E2E 57/57](https://img.shields.io/badge/Playwright%20E2E-57%2F57%20passing-1b6b45) ![License MIT](https://img.shields.io/badge/license-MIT-1b6b45)
 
 **번역은 전달한다. KitchenBridge는 이해됐는지 확인한다.**
 **Don't just translate. Verify the handoff.**
@@ -12,7 +12,8 @@ Chinese** (with the Korean original shown), and must pass a **teach-back (read-b
 manager sees **"이해 확인됨 ✅" (understanding confirmed)**.
 
 > ### ⚡ Try the 15-second aha demo — live now
-> **Live app (AWS Amplify Gen 3):** https://kitchenbridge.amplify.app → **`/demo`** → press **"⚡ 15초 아하 데모 시작"**.
+> **Live app (AWS Amplify Gen 3):** https://kitchenbridge.amplify.app → **`/demo`** → press **"⚡ Start the 15-second aha demo"**.
+> **UI language:** English by default (`EN`) for the global AWS Amplify Your Ideas judges — flip **`EN | 한국어`** in the header (top right) to switch the whole UI to Korean instantly (cookie + localStorage + `?ui=en|ko`). The Korean chef instructions and the Vietnamese/Chinese worker checklists stay as written, paired with plain-English glosses in EN mode.
 > Preview: https://preview-7uxr--kitchenbridge.amplify.app · local: `npm install && npm run dev` → `/demo`.
 > Watch a wrong read-back answer get caught in **0.8 s** on desktop (0.4 s on mobile 390 px) — local E2E UI response time.
 > The live deployment runs on Amplify Data API (PostgreSQL 17 + RLS, server-side SigV4) with the deterministic engine (Bedrock integration connected; the account's Bedrock quota is pending verification — every LLM call fails closed to the rules engine).
@@ -104,7 +105,10 @@ confirmation a required, visible step.
    - Worker ticks big checklist rows (≥ 44 px touch targets, **action icons** 🔪🍲💧🥣🥡🧽) — one tick per item records **who (`worker_id`) and when (`at`)**. Manager sees the per-worker panel (`Nguyễn Văn A · 2/3 완료`), an offline **QR code** to open the worker screen on a phone (`/api/qr`), and the read-back history.
    - A card becomes `완료 ✅` when every item is checked **and** every worker who checked an item has passed their read-back.
    - Vietnamese listening: Amazon Polly has no Vietnamese voice → the vi screen offers a **device voice** button (`speechSynthesis` vi-VN when the phone has one) with an honest large-text fallback notice; Chinese uses Polly `cmn-CN` → Web Speech → notice.
-7. **Demo mode (no login, no AWS account)**
+7. **Bilingual UI — EN default, `EN | 한국어` switch**
+   - Every UI string (nav, hero, buttons, status badges, ambiguity questions, safety blocks, grounding-guard diff labels, footer) is English by default, with a header `EN | 한국어` toggle (`?ui=en|ko`, cookie `kb_ui_lang`, `localStorage`).
+   - In EN mode the Korean chef source text, the Vietnamese/Chinese checklist and the `KO:` source lines stay intact, with an English summary/gloss beside every scenario, step, safety banner, read-back question and option.
+8. **Demo mode (no login, no AWS account)**
    - 1-click reset seeds **3 interactive scenarios + 1 completed card** and an audit log.
    - An **AI hallucination guard demo** shows a mock LLM draft trying to add `돼지고기 2kg` / `20분 20:00` and being blocked by the deterministic grounding guard — with a **field-level diff**: source words highlighted in green, invented fields struck through in red (`11개 중 6개 차단`).
    - The manager screen also shows **"이번 지시에서 AWS가 한 일"**: which parser/translator engine ran, guard violations, verification, and data backend.
@@ -144,11 +148,13 @@ see `screenshots/e2e-report.json`.
 ## Screenshots
 
 Captured by `scripts/e2e_screenshots.py` against the production build (Chromium, 1440×900 & 390×844).
-All 34 images live in [`screenshots/`](screenshots/).
+All 34 Korean-UI baseline images plus the 36 English-default captures (`en-*.png`) live in [`screenshots/`](screenshots/).
 
 | Screen | File |
 |---|---|
-| Home (desktop) | [`screenshots/01-home-desktop-1440.png`](screenshots/01-home-desktop-1440.png) |
+| Home (desktop, EN default) | [`screenshots/en-01-home-desktop-1440.png`](screenshots/en-01-home-desktop-1440.png) |
+| Home (desktop, 한국어 toggle) | [`screenshots/en-01b-home-ko-toggle-desktop-1440.png`](screenshots/en-01b-home-ko-toggle-desktop-1440.png) |
+| Home (desktop, KO baseline) | [`screenshots/01-home-desktop-1440.png`](screenshots/01-home-desktop-1440.png) |
 | Manager — clarification questions blocking send | [`screenshots/02-manager-clarify-blocked-desktop-1440.png`](screenshots/02-manager-clarify-blocked-desktop-1440.png) |
 | Manager — safety conflict blocked (fail-closed) | [`screenshots/03-manager-safety-conflict-blocked-desktop-1440.png`](screenshots/03-manager-safety-conflict-blocked-desktop-1440.png) |
 | Demo step 1 — ambiguities block sending | [`screenshots/05-demo-step1-clarify-blocked-desktop-1440.png`](screenshots/05-demo-step1-clarify-blocked-desktop-1440.png) |
@@ -295,7 +301,7 @@ inline via the adapter), so AWS builds are unaffected.
 
 ```bash
 npm test                          # tsx scripts/smoke-test.ts  → 19/19 passing
-python3 scripts/e2e_screenshots.py   # Playwright E2E (desktop 1440 + mobile 390) → 35 checks, 34 screenshots
+python3 scripts/e2e_screenshots.py   # Playwright E2E (desktop 1440 + mobile 390, EN default + 한국어 toggle) → 57 checks, 36 screenshots
 ```
 
 **Smoke test coverage (`scripts/smoke-test.ts`)**
@@ -337,7 +343,7 @@ python3 scripts/e2e_screenshots.py   # Playwright E2E (desktop 1440 + mobile 390
     `correct`/`explain`; keys go to `task_readback_keys`; `task_checks` records `worker_id`; confirmations are posted
     **before** checks so the DB trigger passes.
 
-**E2E coverage (`scripts/e2e_screenshots.py`)** — real browser against `next start`:
+**E2E coverage (`scripts/e2e_screenshots.py`)** — real browser against `next start`, **English UI by default** (with a `EN | 한국어` switch check on desktop and `?ui=ko` on mobile; screenshots `screenshots/en-*.png`):
 
 - `/api/health` on an empty store: 200 + `initialized:false`, **does not create** `.data/state.json` (no write-on-read),
   exposes no model id / region; the file-mode `GET /api/state` then auto-seeds.
@@ -600,7 +606,9 @@ kitchenbridge/
       ├─ schema.ts (zod) · lexicon.ts · parser.ts · guard.ts · translate.ts
       ├─ verify.ts · readback.ts · pipeline.ts · public.ts · ai.ts · bedrock.ts
       ├─ demo-data.ts · seed.ts · store.ts · amplify-data.ts · http.ts
-      └─ client.ts (browser fetch helpers + per-language device worker id)
+      ├─ client.ts (browser fetch helpers + per-language device worker id)
+      ├─ ui-i18n.tsx (EN default UI dictionaries, `EN | 한국어` provider, English glosses for server Korean text + vi/zh steps)
+      └─ ui-lang.ts (server-safe cookie/locale helpers)
 ```
 
 ---

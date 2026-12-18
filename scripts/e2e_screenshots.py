@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-KitchenBridge E2E + screenshot capture.
+KitchenBridge E2E + screenshot capture (EN default UI + 한국어 toggle).
 
 Starts the production server (`next start`) on a free port, drives the real UI
 with Playwright at 1440x900 (desktop) and 390x844 (mobile), verifies the
-fail-closed behaviour end to end, and writes screenshots into
-`projects/kitchenbridge/screenshots/`.
+English-default fail-closed behaviour end to end plus the `EN | 한국어` switch,
+and writes screenshots into `projects/kitchenbridge/screenshots/`.
 
 Usage:  python3 scripts/e2e_screenshots.py
 Requires: node (v24) on PATH or NODE_BIN env, playwright (python) + chromium.
@@ -43,7 +43,7 @@ def free_port() -> int:
 
 PORT = int(os.environ.get("KB_PORT") or free_port())
 BASE = f"http://127.0.0.1:{PORT}"
-report = {"base": BASE, "screenshots": [], "checks": [], "timer": {}}
+report = {"base": BASE, "ui_lang": "en", "screenshots": [], "checks": [], "timer": {}}
 
 
 def check(name: str, cond: bool, detail: str = ""):
@@ -150,7 +150,7 @@ def main():
             browser = pw.chromium.launch(args=["--no-sandbox", "--disable-dev-shm-usage"])
 
             # =========================== DESKTOP 1440 ===========================
-            print("\n== Desktop 1440x900 ==", flush=True)
+            print("\n== Desktop 1440x900 (EN default) ==", flush=True)
             ctx = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=1)
             page = ctx.new_page()
 
@@ -161,21 +161,37 @@ def main():
             s1, s2, s3 = tasks["galbi-thaw"]["id"], tasks["onion-kimchi"]["id"], tasks["allergy-conflict"]["id"]
             done_id = tasks["completed-sample"]["id"]
 
-            # 1) home
+            # 1) home — English by default
             page.goto(BASE + "/", wait_until="networkidle")
-            wait_text(page, "번역은 전달한다")
-            wait_text(page, "오늘의 지시")
-            shot(page, "01-home-desktop-1440.png")
-
-            # 2) manager: S2 needs clarification (blocked)
-            page.goto(BASE + f"/manager?task={s2}", wait_until="networkidle")
-            wait_text(page, "확인 필요 질문")
-            wait_text(page, "확인 필요")
-            shot(page, "02-manager-clarify-blocked-desktop-1440.png")
+            wait_text(page, "Translation delivers")
+            wait_text(page, "Today's instructions")
+            wait_text(page, "Meaning in English")
             body = page.inner_text("body")
-            check("S2 shows unit ambiguity question", "양파 1박스 = 몇 kg인가요?" in body)
-            check("S2 shows time ambiguity question", "18:00 전인가요" in body)
-            check("S2 shows allergy safety item", "땅콩 알레르기" in body)
+            check("home defaults to English UI", "Translation delivers" in body and "번역은 전달한다" not in body, "")
+            check("home nav is English", "15s Demo" in body and "Head chef" in body, "")
+            shot(page, "en-01-home-desktop-1440.png")
+
+            # 1b) EN | 한국어 switch → Korean UI instantly, then back to English
+            page.get_by_test_id("ui-lang-ko").click()
+            wait_text(page, "번역은 전달한다")
+            body_ko = page.inner_text("body")
+            check("한국어 toggle switches the UI to Korean", "번역은 전달한다" in body_ko and "오늘의 지시" in body_ko, page.url)
+            check("?ui=ko is reflected in the URL", "ui=ko" in page.url, page.url)
+            shot(page, "en-01b-home-ko-toggle-desktop-1440.png")
+            page.get_by_test_id("ui-lang-en").click()
+            wait_text(page, "Translation delivers")
+            check("EN toggle switches the UI back to English", "번역은 전달한다" not in page.inner_text("body"), page.url)
+
+            # 2) manager: S2 needs clarification (blocked) — English UI + Korean source
+            page.goto(BASE + f"/manager?task={s2}", wait_until="networkidle")
+            wait_text(page, "Clarification questions")
+            wait_text(page, "Needs clarification")
+            shot(page, "en-02-manager-clarify-blocked-desktop-1440.png")
+            body = page.inner_text("body")
+            check("S2 shows English unit ambiguity question", "How many kg is 1 box (박스) of onion? (Store units vary)" in body, "")
+            check("S2 shows English time ambiguity question", "18:00 today" in body, "")
+            check("S2 shows English allergy safety item", "Peanut allergy — NEVER use or serve" in body, "")
+            check("S2 keeps the Korean source text and KO lines", "양파 두 박스 썰어서" in body and "KO:" in body, "")
 
             # fail-closed: sending S2 before clarification must be rejected by the API (409)
             code, err = api("POST", f"/api/tasks/{s2}/send", {})
@@ -183,9 +199,15 @@ def main():
 
             # 3) manager: S3 safety conflict blocked
             page.goto(BASE + f"/manager?task={s3}", wait_until="networkidle")
-            wait_text(page, "안전 검증 실패")
-            wait_text(page, "발송 차단 (fail-closed)")
-            shot(page, "03-manager-safety-conflict-blocked-desktop-1440.png")
+            wait_text(page, "Safety verification failed")
+            wait_text(page, "Send blocked (fail-closed)")
+            body = page.inner_text("body")
+            check(
+                "S3 shows English safety-conflict message",
+                "The allergy warning (shrimp) and a task using the same ingredient" in body,
+                "",
+            )
+            shot(page, "en-03-manager-safety-conflict-blocked-desktop-1440.png")
             code, err = api("POST", f"/api/tasks/{s3}/send", {})
             check("S3 send blocked by safety conflict (409)", code == 409 and any(r["code"] == "safety_conflict" for r in err.get("reasons", [])), f"http {code}")
             # even after ack, still blocked
@@ -195,80 +217,89 @@ def main():
 
             # ============== 4) 15-second aha demo on /demo (desktop) ==============
             page.goto(BASE + "/demo", wait_until="networkidle")
-            wait_text(page, "15초 아하 데모")
-            shot(page, "04-demo-idle-desktop-1440.png")
+            wait_text(page, "A wrong answer is caught in 15 seconds")
+            shot(page, "en-04-demo-idle-desktop-1440.png")
 
-            click_button(page, r"15초 아하 데모 시작")
-            wait_text(page, "1단계 · 주방장")
-            wait_text(page, "양파 1박스 = 몇 kg인가요?")
-            shot(page, "05-demo-step1-clarify-blocked-desktop-1440.png")
+            click_button(page, r"Start the 15-second aha demo")
+            wait_text(page, "Step 1 · Head chef")
+            wait_text(page, "How many kg is 1 box (박스) of onion?")
+            shot(page, "en-05-demo-step1-clarify-blocked-desktop-1440.png")
 
-            click_button(page, r"단위·시간 확인 저장")
-            wait_text(page, "2단계 · 근로자")
+            click_button(page, r"Save unit\/time answers")
+            wait_text(page, "Step 2 · Worker")
             wait_text(page, "Xác nhận hiểu (đọc lại)")
             wait_text(page, "Dị ứng đậu phộng")
-            shot(page, "06-demo-step2-vi-checklist-quiz-desktop-1440.png")
+            body = page.inner_text("body")
+            check("demo EN adds English gloss for the Vietnamese safety banner", "Peanut allergy — NEVER use or serve" in body, "")
+            check("demo EN adds English gloss for checklist steps", "EN: Slice onion" in body and "EN: Boil kimchi stew" in body, "")
+            shot(page, "en-06-demo-step2-vi-checklist-quiz-desktop-1440.png")
 
             # wrong answer → detected within 15s
-            click_button(page, r"일부러 오답 누르기")
+            click_button(page, r"Submit a wrong answer on purpose")
             wait_text(page, "Chưa đúng — giải thích lại")
             timer_text = page.get_by_test_id("demo-timer").inner_text()
-            m = re.search(r"오답 감지\s*([0-9.]+)초", timer_text)
+            m = re.search(r"Wrong answer caught\s*([0-9.]+)s", timer_text)
             sec = float(m.group(1)) if m else None
             report["timer"] = {"text": timer_text, "seconds": sec}
             check("wrong answer detected within 15 seconds", sec is not None and sec <= 15.0, f"{timer_text}")
             wait_text(page, "Dị ứng đậu phộng: tuyệt đối KHÔNG dùng đậu phộng.")
-            shot(page, "07-demo-step3-wrong-detected-desktop-1440.png")
+            body = page.inner_text("body")
+            check("wrong-answer explanation has an English gloss", "EN: Peanut allergy: never use or serve" in body, "")
+            shot(page, "en-07-demo-step3-wrong-detected-desktop-1440.png")
 
-            click_button(page, r"정답으로 다시 확인")
+            click_button(page, r"Retry with the correct answer")
             wait_text(page, "Đã xác nhận hiểu")
-            wait_text(page, "이해 확인됨 ✅")
-            shot(page, "08-demo-step4-understood-desktop-1440.png")
+            wait_text(page, "Understanding confirmed ✅")
+            shot(page, "en-08-demo-step4-understood-desktop-1440.png")
 
-            click_button(page, r"근로자 질문 보내기")
+            click_button(page, r"Send worker question")
             wait_text(page, "→ 양파를 얼마나 굵게 썰어요?")
-            shot(page, "09-demo-step5-question-ko-desktop-1440.png")
+            wait_text(page, "How thick should the onions be sliced?")
+            shot(page, "en-09-demo-step5-question-ko-desktop-1440.png")
 
-            click_button(page, r"답변 보내기: “양파는 5mm")
+            click_button(page, r"Send answer: “양파는 5mm")
             wait_text(page, "Cắt hành tây dày khoảng 5 mm nhé.")
-            shot(page, "10-demo-step6-answer-sent-desktop-1440.png")
+            shot(page, "en-10-demo-step6-answer-sent-desktop-1440.png")
 
-            click_button(page, r"데모 마무리")
-            wait_text(page, "데모 완료")
-            shot(page, "11-demo-step7-done-desktop-1440.png")
+            click_button(page, r"Finish the demo")
+            wait_text(page, "Demo complete")
+            shot(page, "en-11-demo-step7-done-desktop-1440.png")
 
             # 5) hallucination guard demo + grounding diff visualization
-            click_button(page, r"모의 AI 초안\(환각 포함\) 검사")
-            wait_text(page, "BLOCKED — 원문에 없는 내용(fail-closed)")
-            wait_text(page, "원문에 없는 식재료 ‘돼지고기’")
+            click_button(page, r"Check the mock AI draft \(with hallucinations\)")
+            wait_text(page, "BLOCKED — content not in the source (fail-closed)")
+            wait_text(page, "Ingredient not in the source ‘pork’")
             page.get_by_test_id("guard-diff").wait_for(state="visible", timeout=10000)
             body = page.inner_text("body")
-            check("grounding diff shows blocked fields", "개 차단" in body and "돼지고기" in body, "")
+            check("grounding diff shows English labels and blocked fields", " of " in body and "blocked" in body and "pork" in body, "")
             check("grounding diff marks source words (mark)", page.locator("[data-testid=guard-source] mark").count() >= 1, "")
             check("grounding diff has red struck chips", page.locator("[data-testid=guard-diff] [data-grounded=false]").count() >= 3, "")
-            shot(page, "12-demo-guard-hallucination-blocked-desktop-1440.png")
-            click_button(page, r"원문 준수 초안 검사")
-            wait_text(page, "PASSED — 원문과 일치")
-            shot(page, "13-demo-guard-clean-passed-desktop-1440.png")
+            diff_text = page.get_by_test_id("guard-diff").inner_text()
+            check("guard diff field labels are English (Quantity/Time/Location)", "Ingredient" in diff_text and "Quantity" in diff_text and "Time" in diff_text, diff_text[:200])
+            shot(page, "en-12-demo-guard-hallucination-blocked-desktop-1440.png")
+            click_button(page, r"Check a source-compliant draft")
+            wait_text(page, "PASSED — matches the source")
+            shot(page, "en-13-demo-guard-clean-passed-desktop-1440.png")
 
             # 6) manager after the demo: understood ✅ + confirmations
             tasks, _ = tasks_by_key()
             s2 = tasks["onion-kimchi"]["id"]
             page.goto(BASE + f"/manager?task={s2}", wait_until="networkidle")
-            wait_text(page, "이해 확인됨 ✅")
-            wait_text(page, "오답 1개 감지")
-            wait_text(page, "데모 자동")
-            shot(page, "14-manager-understood-after-demo-desktop-1440.png")
+            wait_text(page, "Understood ✅")
+            wait_text(page, "1 wrong detected")
+            wait_text(page, "demo auto")
+            shot(page, "en-14-manager-understood-after-demo-desktop-1440.png")
             body = page.inner_text("body")
-            check("manager sees 2 read-back attempts (wrong then pass)", "1차 시도" in body and "2차 시도" in body)
+            check("manager sees 2 read-back attempts (wrong then pass)", "attempt 1" in body and "attempt 2" in body)
             # per-worker panel + QR + AWS trace
             page.get_by_test_id("worker-progress").wait_for(state="visible", timeout=10000)
             page.get_by_test_id("worker-qr").wait_for(state="visible", timeout=10000)
             page.get_by_test_id("aws-trace").wait_for(state="visible", timeout=10000)
             check("per-worker row names the demo worker", "Nguyễn Văn A" in page.get_by_test_id("worker-progress").inner_text(), "")
+            check("AWS trace card is English", "What AWS did for this instruction" in page.get_by_test_id("aws-trace").inner_text(), "")
             qr_natural = page.locator("[data-testid=worker-qr] img").evaluate("el => el.complete && el.naturalWidth > 0")
             check("QR image renders (server-generated SVG)", bool(qr_natural), "")
-            shot(page, "26-manager-per-worker-qr-desktop-1440.png")
+            shot(page, "en-26-manager-per-worker-qr-desktop-1440.png")
 
             # 7) Scenario A: clarify vague → ack → ready to send (gate passes)
             _, st = api("GET", "/api/state")
@@ -280,10 +311,11 @@ def main():
             code, r = api("POST", f"/api/tasks/{s1}/ack", {})
             check("S1 safety ack accepted", code == 200)
             page.goto(BASE + f"/manager?task={s1}", wait_until="networkidle")
-            wait_text(page, "발송 게이트 통과")
-            shot(page, "15-manager-ready-to-send-desktop-1440.png")
+            wait_text(page, "Send gate passed")
+            shot(page, "en-15-manager-ready-to-send-desktop-1440.png")
             body = page.inner_text("body")
             check("S1 shows translated safety (fire/hygiene) in both languages", "Cẩn thận lửa" in body and "注意明火" in body)
+            check("S1 shows English safety gloss + unit dict entry", "Fire & gas — mind the flame" in body and "1 box" in body, "")
 
             # send S1 via API → worker vi flow
             code, r = api("POST", f"/api/tasks/{s1}/send", {})
@@ -303,9 +335,13 @@ def main():
             wait_text(page, "CẨN THẬN LỬA")
             wait_text(page, "Chỉ văn bản")
             page.get_by_test_id("check-locked").wait_for(state="visible", timeout=10000)
+            body = page.inner_text("body")
+            check("worker EN shows English guide labels + step glosses", "EN: Head chef's instruction checklist" in body and "EN: Thaw galbi" in body and "Hygiene — wash hands, wear gloves" in body, "")
             check("check rows are locked before read-back passes", page.locator("button.check-row").first.is_disabled(), "")
-            check("checking before pass is rejected by the API (409 readback_required)", api("POST", f"/api/tasks/{s1}/check", {"task_item_id": rbv[0]["id"] if False else st_pub_task["structured"]["tasks"][0]["id"], "done": True, "worker_id": "vi-e2e-locked"})[0] == 409, "")
-            shot(page, "16-worker-vi-s1-checklist-mobile-390.png")
+            check("checking before pass is rejected by the API (409 readback_required)", api("POST", f"/api/tasks/{s1}/check", {"task_item_id": st_pub_task["structured"]["tasks"][0]["id"], "done": True, "worker_id": "vi-e2e-locked"})[0] == 409, "")
+            overflow = page.evaluate("document.scrollingElement.scrollWidth - window.innerWidth")
+            check("worker mobile EN has no horizontal overflow", overflow <= 1, f"overflow={overflow}px")
+            shot(page, "en-16-worker-vi-s1-checklist-mobile-390.png")
 
             # q0 wrong, others correct
             wrong_idx = next(i for i, o in enumerate(rbv[0]["options"]) if o["id"] != rbv[0]["correct"])
@@ -316,7 +352,7 @@ def main():
                 page.locator("button.quiz-opt", has_text=correct_label).first.click()
             click_button(page, r"Kiểm tra câu trả lời")
             wait_text(page, "Chưa đúng — giải thích lại")
-            shot(page, "17-worker-vi-readback-wrong-mobile-390.png")
+            shot(page, "en-17-worker-vi-readback-wrong-mobile-390.png")
 
             click_button(page, r"Thử lại")
             wait_text(page, "Xác nhận hiểu (đọc lại)")
@@ -325,7 +361,7 @@ def main():
                 page.locator("button.quiz-opt", has_text=correct_label).first.click()
             click_button(page, r"Kiểm tra câu trả lời")
             wait_text(page, "Đã xác nhận hiểu")
-            shot(page, "18-worker-vi-readback-passed-mobile-390.png")
+            shot(page, "en-18-worker-vi-readback-passed-mobile-390.png")
 
             # tick all checkboxes → completed (now unlocked for this worker)
             checks = page.locator("button.check-row")
@@ -335,7 +371,7 @@ def main():
                 page.wait_for_timeout(250)
             wait_text(page, "Đã hoàn thành tất cả các mục")
             wait_text(page, "Đã xác nhận hiểu")
-            shot(page, "19-worker-vi-all-done-mobile-390.png")
+            shot(page, "en-19-worker-vi-all-done-mobile-390.png")
             _, st = api("GET", "/api/state")
             t1_now = next(t for t in st["state"]["tasks"] if t["id"] == s1)
             check("S1 completes after readback pass + all checks", t1_now["status"] == "completed", t1_now["status"])
@@ -347,45 +383,46 @@ def main():
             notice = page.get_by_test_id("speech-notice")
             notice.wait_for(state="visible", timeout=10000)
             notice_text = notice.inner_text()
-            check("vi listen shows device-voice / honest fallback notice", ("Web Speech" in notice_text) or ("giọng" in notice_text), notice_text)
-            shot(page, "27-worker-vi-listen-mobile-390.png")
+            check("vi listen shows device-voice / honest fallback notice (EN)", ("Web Speech" in notice_text) or ("voice" in notice_text.lower()), notice_text)
+            shot(page, "en-27-worker-vi-listen-mobile-390.png")
 
             # 9) worker zh: checklist + listen button
             page.goto(BASE + f"/worker?task={s2}&lang=zh", wait_until="networkidle")
             wait_text(page, "主厨指令清单")
             wait_text(page, "过敏")
-            shot(page, "20-worker-zh-checklist-mobile-390.png")
+            shot(page, "en-20-worker-zh-checklist-mobile-390.png")
             click_button(page, r"听指令")
             page.wait_for_timeout(800)
             body = page.inner_text("body")
-            check("zh listen gives Polly/Web Speech/fallback notice", ("Web Speech" in body) or ("Polly" in body) or ("此设备没有中文语音" in body), "")
-            shot(page, "21-worker-zh-listen-mobile-390.png")
+            check("zh listen gives Polly/Web Speech/fallback notice", ("Web Speech" in body) or ("Polly" in body) or ("voice" in body.lower()), "")
+            shot(page, "en-21-worker-zh-listen-mobile-390.png")
 
             # 10) worker vi asks → manager sees Korean → answers → worker sees vi answer
             page.goto(BASE + f"/worker?task={s2}&lang=vi", wait_until="networkidle")
             wait_text(page, "Hỏi bếp trưởng")
             page.get_by_role("button", name="Hành tây cắt dày bao nhiêu?").first.click()
             wait_text(page, "Đã gửi — đang chờ bếp trưởng trả lời")
-            shot(page, "22-worker-vi-question-asked-mobile-390.png")
+            shot(page, "en-22-worker-vi-question-asked-mobile-390.png")
 
             page.set_viewport_size({"width": 1440, "height": 900})
             page.goto(BASE + f"/manager?task={s2}", wait_until="networkidle")
             wait_text(page, "→ 양파를 얼마나 굵게 썰어요?")
-            shot(page, "23-manager-question-translated-desktop-1440.png")
-            page.get_by_role("button", name="양파는 5mm 정도로 썰어 주세요").first.click()
-            click_button(page, r"답변 보내기")
-            wait_text(page, "내 답변: 양파는 5mm 정도로 썰어 주세요")
-            shot(page, "24-manager-answer-sent-desktop-1440.png")
+            wait_text(page, "How thick should the onions be sliced?")
+            shot(page, "en-23-manager-question-translated-desktop-1440.png")
+            page.get_by_role("button", name=re.compile("양파는 5mm 정도로 썰어 주세요")).first.click()
+            click_button(page, r"Send answer")
+            wait_text(page, "My answer: 양파는 5mm 정도로 썰어 주세요")
+            shot(page, "en-24-manager-answer-sent-desktop-1440.png")
 
             page.set_viewport_size({"width": 390, "height": 844})
             page.goto(BASE + f"/worker?task={s2}&lang=vi", wait_until="networkidle")
             wait_text(page, "Cắt hành tây dày khoảng 5 mm nhé.")
-            shot(page, "25-worker-vi-answer-received-mobile-390.png")
+            shot(page, "en-25-worker-vi-answer-received-mobile-390.png")
 
             ctx.close()
 
             # =========================== MOBILE 390 (fresh reset) ===========================
-            print("\n== Mobile 390x844 ==", flush=True)
+            print("\n== Mobile 390x844 (EN default) ==", flush=True)
             api("POST", "/api/demo/reset")
             tasks, _ = tasks_by_key()
             s2 = tasks["onion-kimchi"]["id"]
@@ -394,51 +431,70 @@ def main():
             m = ctx2.new_page()
 
             m.goto(BASE + "/", wait_until="networkidle")
-            wait_text(m, "번역은 전달한다")
-            shot(m, "30-home-mobile-390.png")
-            # no horizontal overflow
+            wait_text(m, "Translation delivers")
+            shot(m, "en-30-home-mobile-390.png")
             overflow = m.evaluate("document.scrollingElement.scrollWidth - window.innerWidth")
-            check("home mobile has no horizontal overflow", overflow <= 1, f"overflow={overflow}px")
+            check("home mobile EN has no horizontal overflow", overflow <= 1, f"overflow={overflow}px")
+            check("EN | 한국어 switch is visible on mobile", m.get_by_test_id("ui-lang-toggle").is_visible(), "")
 
             m.goto(BASE + f"/manager?task={s2}", wait_until="networkidle")
-            wait_text(m, "확인 필요 질문")
-            shot(m, "31-manager-clarify-blocked-mobile-390.png")
+            wait_text(m, "Clarification questions")
+            shot(m, "en-31-manager-clarify-blocked-mobile-390.png")
             overflow = m.evaluate("document.scrollingElement.scrollWidth - window.innerWidth")
-            check("manager mobile has no horizontal overflow", overflow <= 1, f"overflow={overflow}px")
+            check("manager mobile EN has no horizontal overflow", overflow <= 1, f"overflow={overflow}px")
 
             m.goto(BASE + "/demo", wait_until="networkidle")
-            click_button(m, r"15초 아하 데모 시작")
-            wait_text(m, "1단계 · 주방장")
-            shot(m, "32-demo-step1-clarify-mobile-390.png")
-            click_button(m, r"단위·시간 확인 저장")
-            wait_text(m, "2단계 · 근로자")
-            click_button(m, r"일부러 오답 누르기")
+            click_button(m, r"Start the 15-second aha demo")
+            wait_text(m, "Step 1 · Head chef")
+            shot(m, "en-32-demo-step1-clarify-mobile-390.png")
+            overflow = m.evaluate("document.scrollingElement.scrollWidth - window.innerWidth")
+            check("demo step 1 mobile EN has no horizontal overflow", overflow <= 1, f"overflow={overflow}px")
+            click_button(m, r"Save unit\/time answers")
+            wait_text(m, "Step 2 · Worker")
+            click_button(m, r"Submit a wrong answer on purpose")
             wait_text(m, "Chưa đúng — giải thích lại")
             timer_text = m.get_by_test_id("demo-timer").inner_text()
-            mm = re.search(r"오답 감지\s*([0-9.]+)초", timer_text)
+            mm = re.search(r"Wrong answer caught\s*([0-9.]+)s", timer_text)
             sec_m = float(mm.group(1)) if mm else None
             check("mobile: wrong answer detected within 15s", sec_m is not None and sec_m <= 15.0, timer_text)
             report["timer"]["mobile_text"] = timer_text
             report["timer"]["mobile_seconds"] = sec_m
-            shot(m, "33-demo-step3-wrong-detected-mobile-390.png")
+            shot(m, "en-33-demo-step3-wrong-detected-mobile-390.png")
             overflow = m.evaluate("document.scrollingElement.scrollWidth - window.innerWidth")
-            check("demo mobile has no horizontal overflow", overflow <= 1, f"overflow={overflow}px")
-            click_button(m, r"정답으로 다시 확인")
+            check("demo mobile EN has no horizontal overflow", overflow <= 1, f"overflow={overflow}px")
+            click_button(m, r"Retry with the correct answer")
             wait_text(m, "Đã xác nhận hiểu")
-            shot(m, "34-demo-step4-understood-mobile-390.png")
+            shot(m, "en-34-demo-step4-understood-mobile-390.png")
 
             tasks, _ = tasks_by_key()
             s2 = tasks["onion-kimchi"]["id"]
+            s3 = tasks["allergy-conflict"]["id"]
             m.goto(BASE + f"/worker?task={s2}&lang=vi", wait_until="networkidle")
             wait_text(m, "Danh sách kiểm tra của bếp trưởng")
             wait_text(m, "Dị ứng đậu phộng")
-            shot(m, "35-worker-vi-checklist-mobile-390.png")
+            shot(m, "en-35-worker-vi-checklist-mobile-390.png")
             overflow = m.evaluate("document.scrollingElement.scrollWidth - window.innerWidth")
-            check("worker mobile has no horizontal overflow", overflow <= 1, f"overflow={overflow}px")
+            check("worker mobile EN has no horizontal overflow", overflow <= 1, f"overflow={overflow}px")
 
             m.goto(BASE + f"/manager?task={s3}", wait_until="networkidle")
-            wait_text(m, "안전 검증 실패")
-            shot(m, "36-manager-safety-conflict-blocked-mobile-390.png")
+            wait_text(m, "Safety verification failed")
+            shot(m, "en-36-manager-safety-conflict-blocked-mobile-390.png")
+            overflow = m.evaluate("document.scrollingElement.scrollWidth - window.innerWidth")
+            check("manager safety conflict mobile EN has no horizontal overflow", overflow <= 1, f"overflow={overflow}px")
+
+            # 11) ?ui=ko query param forces Korean on a fresh page, cookie persists, EN toggle returns
+            m.goto(BASE + "/?ui=ko", wait_until="networkidle")
+            wait_text(m, "번역은 전달한다")
+            check("?ui=ko query param renders the Korean UI", "오늘의 지시" in m.inner_text("body"), m.url)
+            overflow = m.evaluate("document.scrollingElement.scrollWidth - window.innerWidth")
+            check("home mobile KO has no horizontal overflow", overflow <= 1, f"overflow={overflow}px")
+            shot(m, "en-37-home-ko-query-mobile-390.png")
+            m.goto(BASE + "/", wait_until="networkidle")
+            wait_text(m, "번역은 전달한다")
+            check("cookie keeps the Korean choice on the next page load", "오늘의 지시" in m.inner_text("body"), "")
+            m.get_by_test_id("ui-lang-en").click()
+            wait_text(m, "Translation delivers")
+            check("EN toggle returns to English and persists", "번역은 전달한다" not in m.inner_text("body"), m.url)
 
             ctx2.close()
             browser.close()
