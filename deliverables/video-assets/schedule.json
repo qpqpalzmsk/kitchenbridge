@@ -274,6 +274,6 @@
     "duration_le_175": true,
     "video_h264_yuv420p_1440x900": true,
     "audio_aac_48k": true,
-    "faststart": false
+    "faststart": true
   }
 }

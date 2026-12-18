@@ -65,9 +65,12 @@ def check(name: str, cond: bool, detail: str = ""):
         raise AssertionError(f"{name}: {detail}")
 
 
-def api(method: str, path: str, body=None):
+def api(method: str, path: str, body=None, headers=None):
     data = None if body is None else json.dumps(body).encode("utf-8")
-    req = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json"})
+    hdrs = {"Content-Type": "application/json"}
+    if headers:
+        hdrs.update(headers)
+    req = urllib.request.Request(BASE + path, data=data, method=method, headers=hdrs)
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             return r.status, json.loads(r.read().decode("utf-8"))
@@ -233,6 +236,8 @@ def main():
             check("reset(lang=en) 200", code == 200, f"http {code}")
             code_bad, _ = api("POST", "/api/demo/reset", {"lang": "fr"})
             check("reset rejects an invalid lang (400)", code_bad == 400, f"http {code_bad}")
+            code_xo, _ = api("POST", "/api/demo/reset", {"lang": "en"}, headers={"Origin": "https://evil.example"})
+            check("reset rejects a cross-origin (CSRF) request (403)", code_xo == 403, f"http {code_xo}")
             tasks, st = tasks_by_key()
             check("EN seed: 4 tasks with English source_text", len(tasks) == 4 and all(re.search(r"[A-Za-z]", tasks[k]["source_text"]) and not has_hangul(tasks[k]["source_text"]) for k in ("galbi-thaw", "onion-kimchi", "allergy-conflict", "completed-sample")), "")
             check("EN seed: public state JSON contains zero Hangul", not has_hangul(st["state"]), "")
@@ -253,6 +258,9 @@ def main():
             check("home has NO 'Meaning in English' duplicate box", "Meaning in English" not in body, "")
             check("home hero chip shows live AWS state", "Live on AWS Amplify · Data API + Polly" in body and "Runs as a local demo with no AWS account" not in body, "")
             check("home architecture note mentions Polly live + Bedrock Korean path", "Amazon Polly (cmn-CN neural) live + browser voice fallback" in body and "Korean-source parsing & translation assist" in body, "")
+            check("home copy: 18.4% scope labelled (wholesale/retail, accommodation & food services)", "18.4%" in body and "wholesale/retail, accommodation & food services" in body, "")
+            check("home copy: absolute claims softened (flags these gaps / guard blocks AI drafts)", "catches all of it" not in body and "AI never invents" not in body and "flags these gaps" in body and "The guard blocks AI drafts" in body, "")
+            check("home copy: no unimplemented voice / Transcribe claim", "Amazon Transcribe" not in body and "voice input is optional" not in body and "spoken or typed" not in body, "")
             assert_en_clean(page, "home (EN)")
             shot(page, "en-01-home-desktop-1440.png")
 
@@ -329,7 +337,7 @@ def main():
 
             # ============== 4) 15-second aha demo on /demo (desktop) ==============
             page.goto(BASE + "/demo", wait_until="networkidle")
-            wait_text(page, "A wrong answer is caught in 15 seconds")
+            wait_text(page, "a wrong answer caught in about a second")
             assert_en_clean(page, "demo idle (EN)")
             shot(page, "en-04-demo-idle-desktop-1440.png")
 

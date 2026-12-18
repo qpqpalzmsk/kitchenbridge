@@ -71,23 +71,32 @@ Files produced from the skill's guidance:
 - `src/lib/bedrock.ts` — Bedrock Runtime Converse adapter (JSON-only prompts, zod-validated, guarded)
 - `.env.example` — exact environment variable names injected by Amplify
 
-## 4. Cloud deployment status (why `create`/`deploy` has not run yet)
+## 4. Cloud deployment status — live on AWS Amplify Gen 3
 
-There is **no AWS account or credential connected yet**, so `aws amplifygen3` cloud commands cannot run:
+The AWS account was connected after the build started and KitchenBridge is **deployed in production** (no longer a
+local-only demo). The `aws amplifygen3` cloud commands below were run with the `kitchenbridge-cli` IAM user:
 
-```
-$ aws amplifygen3 app list
-AWS credentials not found. Configure credentials and try again.
-```
+- **Live production:** <https://kitchenbridge.amplify.app> — Amplify Gen 3 app `kitchenbridge`, region
+  `ap-southeast-2`, AWS account `676098389252` (IAM user `kitchenbridge-cli`).
+- **Deployments:** production `qjg31u08s1` (2026-12-18, git `0ebcde4`, the build recorded for the demo video)
+  → P0 copy-fix deploy `PENDING_DEPLOY_ID` (2026-12-19, git `PENDING_COMMIT`).
+- **Backend:** PostgreSQL 17 + Auth + Data API (RLS). Migrations `20261218114000_init_kitchenbridge.sql` and
+  `20261218233000_status_hardening.sql` are applied; `GET /api/health` → `200`, `dataBackend: "amplify-data-api"`,
+  `auth: "sigv4"`, `initialized: true`, `tasks: 4`.
+- **Integrations:** Amazon Bedrock `kb_bedrock` (`apac.amazon.nova-lite-v1:0`, `BEDROCK_REGION=ap-southeast-2`) is
+  connected — the account's on-demand Bedrock quota was **0** at submission, so live requests fall back to the
+  deterministic engine (`parser=deterministic`). Amazon Polly `cmn-CN` (voice `Zhiyu`, neural) is live; the compute
+  role is granted `polly:SynthesizeSpeech` (role permissions `full`).
+- **Evidence:** deployment IDs, live checks, screenshots and the pre-submission audit are in
+  [`live-deploy-evidence.md`](live-deploy-evidence.md) and [`final-review-meeting-2026-12-19.md`](final-review-meeting-2026-12-19.md);
+  live captures in `screenshots/live-*.png`.
 
-Once the AWS Free Tier account is connected (`aws login`):
+Commands used for the live redeploy:
 
 ```bash
-aws amplifygen3 create --name kitchenbridge          # reads amplify.jsonc
-aws amplifygen3 integration connect bedrock --name kb_bedrock --app kitchenbridge --env preview --env production
-aws amplifygen3 var set AI_MODEL_ID us.amazon.nova-lite-v1:0 -e preview -e production   # if the integration is not pinned to a model
-aws amplifygen3 deploy                               # preview
-aws amplifygen3 deploy -e production                 # after user's go-ahead
+aws amplifygen3 deploy --app kitchenbridge --env production --region ap-southeast-2
+curl -s https://kitchenbridge.amplify.app/api/health
 ```
 
-Until then, the app runs fully in **Demo mode** (deterministic parser/translation/readback + local file store) — see `README.md`.
+The app still runs fully in **Demo mode** locally (deterministic parser/translation/readback + local file store) —
+see `README.md`.

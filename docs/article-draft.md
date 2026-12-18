@@ -1,14 +1,16 @@
 # When "Yes, Chef" Isn't Enough — Building KitchenBridge on AWS Amplify
 
-> **Alternate title:** Beyond Translation: Building KitchenBridge
-> **Draft for AWS Builder Center (≥500 words)** · category **`#workplace-efficiency`** · requires final links before publishing.
 > Demo Kitchen notice: all stores, workers and scenarios below are **fictional / synthetic** ("Demo Kitchen",
-> "Nguyễn Văn A (demo)"). Numbers are local test measurements; costs are public list-price **estimates**.
-> **Update 2026-12-19 — 100% English mode.** The live app now runs **English by default with zero Hangul on
+> "Nguyễn Văn A (demo)"). Numbers are local/live test measurements; costs are public list-price **estimates**.
+> **Scripted demonstration using synthetic scenarios, with live server-side validation** — the wrong read-back
+> answer on `/demo` is a scripted button press, not a real worker's mistake.
+> **Update 2026-12-19 — 100% English mode.** The live app runs **English by default with zero Hangul on
 > screen** (only the `한국어` label of the `EN | 한국어` switch is Korean). English instructions are parsed for
 > real: ambiguity (box · pot · 6 o'clock · as needed), allergies (peanut · shrimp) and task splitting work on
 > English source text, and the worker screen shows Vietnamese/Chinese + an English gloss only. Korean-source
-> instructions still work when you switch to 한국어 and reset the demo (`POST /api/demo/reset {lang:"ko"}`).
+> instructions still work when you switch the UI to 한국어; the Korean seed is a local/operator action, while
+> the public reset on the hosted app always restores the English seed (so a stranger cannot flip the shared
+> demo to Korean).
 
 ## (a) Build overview — why this matters and what problem it solves
 
@@ -17,10 +19,11 @@ In our fictional demo kitchen, a head chef gives a 15-second instruction — in 
 onions were cut two **bags** instead of two **boxes**, and the peanut-allergy warning sat in a chat message nobody
 re-read. Nobody lied. The instruction was *translated* — but **understanding was never confirmed**.
 
-That gap is the problem KitchenBridge addresses. Existing translation tools deliver words; they cannot tell a
-manager whether the person on the other side actually understood the quantity, the deadline or the allergy rule.
+That gap is the problem KitchenBridge addresses. Translation tools deliver words; on their own, they don't
+confirm that the listener understood the quantity, the deadline or the allergy rule.
 KitchenBridge is a closed-loop kitchen shift communication app for Korean restaurants with multilingual staff.
-The live app ships three fictional scenarios in English (and the same three in Korean when the UI is switched):
+The live app ships three fictional scenarios with English instructions by default (and the same three with
+Korean originals when seeded in Korean for a local demo):
 **Scenario A — Galbi** (*"Take 5 kg of galbi out of the freezer and thaw it in cold water. Add the seasoning
 ingredients as needed and marinate for 30 minutes. Then portion it into 1-serving packs and put them on fridge
 shelf 1…"* → thaw 5 kg of galbi, marinate for 30 minutes, portion per serving) where the vague *"as needed"*
@@ -30,7 +33,7 @@ shrimp-allergy warning that conflicts with a shrimp fried-rice task**, where the
 loop works like this:
 
 
-1. A manager's typed (or voice, via Amazon Transcribe) instruction — **Korean or English** — becomes a
+1. A manager's typed instruction — **Korean or English** — becomes a
    **structured task card** (English text is parsed by a deterministic rule parser: quantities, units,
    deadlines, locations, safety rules, phrasal verbs and pronouns included).
 2. An **ambiguity and unit guard** asks the manager back — *how many kg is a box? is 6 o'clock morning or
@@ -45,7 +48,9 @@ loop works like this:
 4. Before ticking anything, **each worker must pass a 3-question teach-back (read-back) quiz**. A wrong answer
    returns a simpler re-explanation and reshuffles the options. Understanding is confirmed **per worker**; a
    checklist item can only be ticked by a worker whose own read-back passed. A card completes when every item
-   is checked **and** every checker has passed.
+   is checked **and** every checker has passed. "15-second aha demo" is the demo's name; the measured figure is
+   the wrong-answer **detection** latency — **1.1 s** from submitting the wrong answer to the re-explanation in
+   the recorded live run.
 5. Workers can ask questions in their own language — the manager sees it in the chef's language (English for
    an English-source instruction) and answers; the answer comes back translated on the worker's screen.
 6. **100% English EN mode for global judges.** Every screen is English by default with an `EN | 한국어` switch
@@ -53,20 +58,23 @@ loop works like this:
    Hangul** — checked automatically by a Playwright DOM scanner that reads visible text, input values,
    placeholders, aria-labels, titles, alt text, SVG text, `document.title` and meta description, and allows
    exactly one exception: the `한국어` label of the toggle itself. The scanner runs after interactions too
-   (clarify, wrong answer, guard diff, QR, mobile 390 px, browser locale `ko-KR`) — 186 E2E checks, 28 smoke
-   tests. The data language and the UI language are separate: the default seed is English, resetting with
-   `{lang:"ko"}` seeds the Korean originals, and switching the UI language never deletes data.
+   (clarify, wrong answer, guard diff, QR, mobile 390 px, browser locale `ko-KR`) — 190 E2E checks, 28 smoke
+   tests. The data language and the UI language are separate: the default seed is English, the public reset
+   always restores the English seed (the Korean `lang:"ko"` seed is operator-only on the hosted app and open
+   only in local file-store development), and switching the UI language never deletes data.
 
 ## (b) Key insights — the "aha" moment
 
-**The moment we stopped trusting the LLM blindly.** We use Amazon Bedrock (Amazon Nova Lite) to help structure
-Korean-source instructions and draft translations, but every LLM draft is checked by a deterministic
-**grounding guard** against the source text. If the model adds something that is not literally in the source —
-say `2 kg of pork`, `20 minutes` or `20:00`, `fridge shelf 2` — the guard discards the draft (fail-closed) and
-keeps the rule-based result. An **English-source** instruction is structured and translated by the
-deterministic rule engine (no LLM call), and the UI says so honestly in the "What AWS did for this instruction"
-trace (`Structuring: deterministic rule parser`, `VI=deterministic · ZH=deterministic`). The demo's
-hallucinated draft is labelled **"Simulated AI draft (untrusted)"**.
+**The moment we stopped trusting the LLM blindly.** A Bedrock adapter (Amazon Nova Lite) is wired for
+Korean-source instructions, and every LLM draft must pass a deterministic **grounding guard** against the source
+text. At submission time our account's on-demand Bedrock quota was 0, so live requests currently fall back to
+the deterministic engine (the audit log shows `parser=deterministic`); English-source instructions are always
+deterministic. If a draft adds something that is not literally in the source — say `2 kg of pork`,
+`20 minutes` or `20:00`, `fridge shelf 2` — the guard discards it (fail-closed) and keeps the rule-based
+result. An **English-source** instruction is structured and translated by the deterministic rule engine (no LLM
+call), and the UI says so honestly in the "What AWS did for this instruction" trace (`Structuring: deterministic
+rule parser`, `VI=deterministic · ZH=deterministic`). The demo's hallucinated draft is labelled **"Simulated AI
+draft (untrusted)"**.
 On the `/demo` page we visualize that as a field-level **Grounding Diff**: source words highlighted in green,
 invented fields struck through in red ("11 fields, 6 blocked"). Judges and managers see *why* the AI was not
 trusted. That "show the guardrail, don't just claim it" idea became the identity of the project.
@@ -84,7 +92,7 @@ separates "another translator" from a closed loop.
   `docs/agent-toolkit-proof.md`.
 - **Make the demo run with zero cloud credentials.** The deterministic engine (parser, translator, read-back
   generator, verifier) runs offline; Bedrock, Polly and the Data API are adapters swapped in by environment
-  variables. That let us ship, test (now **28 smoke tests + 186 Playwright E2E checks** at 1440 and 390 px, EN
+  variables. That let us ship, test (now **28 smoke tests + 190 Playwright E2E checks** at 1440 and 390 px, EN
   default + `EN | 한국어` toggle, 0-Hangul scanner) and record screenshots before the AWS account was even
   connected.
 - **Keep the answer key on the server.** Every API response goes through `publicTask()`/`publicState()` which
@@ -107,36 +115,36 @@ separates "another translator" from a closed loop.
   server-side only — a member JWT lasts 15 minutes, so it is not durable for a demo); per-user demo sessions
   (the demo store is shared, so a reviewer's input can land in the next reviewer's view — the store is reset to
   the English seed before recording and for submission), per-user Amplify Auth sign-in, a DB-side grading RPC,
-  and field tests with real owners/workers are roadmap items. **Bedrock path:** Korean-source instructions use
-  Bedrock (fallback: deterministic rules); English-source instructions are deterministic; the live health check
-  reports `ai.engine: bedrock` configured and the deterministic engine carries every path as fallback.
-  Amazon Polly is live: the production environment
-  role runs with full permissions, the Chinese listen button (`听指令 (中文)`) returns mp3 from
-  `/api/speech/polly` (voice `Zhiyu`) and the UI shows "Playing Amazon Polly (cmn-CN)" — no Web Speech
-  fallback. Copy numbers as they are: the live **"Wrong answer caught"** timer measures real detection latency
-  (submit → re-explanation): **1.1 s** on the live recording, **~0.2 s** for live English parse → 3 ambiguity
-  questions (200–700 ms over 5 runs); local E2E UI response is not LLM latency.
+  and field tests with real owners/workers are roadmap items. **Bedrock path:** A Bedrock adapter (Amazon Nova
+  Lite) is wired for Korean-source instructions, and every LLM draft must pass the grounding guard. At
+  submission time our account's on-demand Bedrock quota was 0, so live requests currently fall back to the
+  deterministic engine (the audit log shows `parser=deterministic`). English-source instructions are always
+  deterministic. **Amazon Polly is live:** the compute role is granted `polly:SynthesizeSpeech`, the Chinese
+  listen button (`听指令 (中文)`) returns mp3 from `/api/speech/polly` (voice `Zhiyu`) and the UI shows
+  "Playing Amazon Polly (cmn-CN)" — no Web Speech fallback. Copy numbers as they are: the live **"Wrong answer
+  caught"** timer measures real detection latency (submit → re-explanation): **1.1 s** on the live recording,
+  **~0.2 s** for live English parse → 3 ambiguity questions (200–700 ms over 5 runs); local E2E UI response is
+  not LLM latency.
 - **Don't separate "understanding" from "checking".** Our first design had one shared checklist per card; a
   kitchen checks each task once, but every person must confirm their own understanding.
 
 ## (e) App operating cost
 
-Public list-price **estimates** (December 2026; to be replaced with measured Cost Explorer / Bedrock token
-logs before submission):
+Public list-price **estimates** (December 2026; **not measured** — at submission time the account's Bedrock
+on-demand quota was 0, so live Bedrock calls were 0):
 
 | Item | Assumption | Monthly estimate |
 |---|---|---|
 | Amplify Hosting (Basic/free) | 1 demo store, low traffic, SSR within free tier | **$0** (within free tier) |
-| Amplify backend — PostgreSQL 17 + Auth + Data API (Basic/free) | 1 GiB DB, 100 BCU-hours/month, kept awake by a daily `/api/health` SELECT ping | **$0** |
-| Amazon Bedrock — Amazon Nova Lite | ~4–5 calls per instruction ≈ 8–12k input + 2–3k output tokens → ~$0.001–0.002/instruction; 30/day × 30 days | **~$1–2 per store** |
-| Amazon Polly (Chinese only, neural) | ~300–600 chars per instruction, ~60 listens/day (~18k chars/month) | **< $0.50** |
-| Amazon Transcribe (optional voice) | ~20 s clip ≈ $0.01; convenience only | **$0–1** |
-| S3 (voice files, deleted after transcription) | < 1 GB | **< $0.05** |
-| **Total** | 1 store, 30 instructions/day | **≈ $1–4 / month** (mostly Bedrock) |
+| Amplify backend — PostgreSQL 17 + Auth + Data API (Basic/free) | 1 GiB DB, 100 BCU-hours/month, kept awake by a daily `/api/health` SELECT ping (GitHub Actions schedule) | **$0** |
+| Amazon Bedrock — Amazon Nova Lite (if enabled) | ~4–5 calls per instruction ≈ 8–12k input + 2–3k output tokens → ~$0.001–0.002/instruction; 30/day × 30 days | **~$1–2 per store** (estimate; $0 while quota is 0) |
+| Amazon Polly (Chinese only, neural, $16 / 1M chars) | ~300–600 chars per instruction, 60 listens/day → ~54k–108k chars/month without cache; ~27k–54k chars/month if per-task mp3s are cached (30 tasks/day × ≤2 languages × 300–600 chars × 30 days) | **$8.64–$17.28** without cache · **~$4.32–$8.64** with task-level mp3 cache |
+| **Total** | 1 store, 30 instructions/day | **≈ $10–20 / month** (mostly Polly; Bedrock ~$1–2 if enabled) |
 
 Guardrails to configure: AWS Budgets alerts at $5 / $20, a daily Bedrock call cap, and a scheduled daily
-`GET /api/health` during judging (Amplify Basic pauses a backend after 7 idle days). Demo mode makes **zero**
-Bedrock calls.
+`GET /api/health` during judging (Amplify Basic pauses a backend after 7 idle days; the repository ships a
+GitHub Actions workflow that pings `/api/health` and fails loudly if it is not healthy). Demo mode makes
+**zero** Bedrock calls.
 
 ## (f) Category
 
@@ -144,8 +152,8 @@ Bedrock calls.
 
 ## (g) Links
 
-- **Live app (Amplify Gen 3, English UI by default with `EN | 한국어` toggle):** https://kitchenbridge.amplify.app (preview: https://preview-7uxr--kitchenbridge.amplify.app)
+- **Live app (Amplify Gen 3, English UI by default with `EN | 한국어` toggle):** https://kitchenbridge.amplify.app
 - **Code repository (MIT):** https://github.com/qpqpalzmsk/kitchenbridge
-- **Demo video (<3 min, 2:54, English narration, recorded live on the 100% English app, 1440×900 H.264 + AAC):** `deliverables/kitchenbridge-demo-en.mp4` — upload link to paste after upload (YouTube/Vimeo; description first line `#AWSAmplifyCompetition`). Scenes: Home EN → ambiguity gate on Head chef screen → typed edit `two boxes → 4 kg` re-parse → 15-second aha demo (wrong answer caught in 1.1 s) → read-back pass → head-chef unit answers → English worker question → chef answer → simulated-draft guard (6 of 11 fields blocked) → QR → Chinese Polly → architecture → end card ("Translation is only the first step. Understanding is what matters."). Key frames in `deliverables/video-assets/verification/`.
+- **Demo video (<3 min, 2:54, English narration, recorded live on the 100% English app, 1440×900 H.264 + AAC):** `deliverables/kitchenbridge-demo-en.mp4` (in the repository). It was recorded on production deployment `qjg31u08s1`; the home-page copy was corrected afterwards (18.4% statistic scope, softened absolute claims, no unimplemented voice input) and redeployed without re-recording. Scenes: Home EN → ambiguity gate on Head chef screen → typed edit `two boxes → 4 kg` re-parse → 15-second aha demo (wrong answer caught in 1.1 s) → read-back pass → head-chef unit answers → English worker question → chef answer → simulated-draft guard (6 of 11 fields blocked) → QR → Chinese Polly → architecture → end card ("Translation is only the first step. Understanding is what matters."). Key frames in `deliverables/video-assets/verification/`.
 - **15-second local demo:** `npm install && npm run dev` → open `/demo` → "⚡ Start the 15-second aha demo"
-- **Architecture & test evidence:** `README.md` · `docs/en-mode-meeting-2026-12-19.md` (3-person review: PM · CMO · CTO) · `docs/live-deploy-evidence.md` · `screenshots/e2e-report.json` · `screenshots/en-*.png` (40 EN screenshots, desktop 1440 + mobile 390)
+- **Architecture & test evidence:** `README.md` · `docs/en-mode-meeting-2026-12-19.md` (3-person review: PM · CMO · CTO) · `docs/final-review-meeting-2026-12-19.md` · `docs/live-deploy-evidence.md` · `screenshots/e2e-report.json` · `screenshots/en-*.png` (EN screenshots, desktop 1440 + mobile 390)

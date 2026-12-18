@@ -1,6 +1,6 @@
 # KitchenBridge
 
-![Next.js 15](https://img.shields.io/badge/Next.js-15-000?logo=nextdotjs&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white) ![AWS Amplify Gen 3](https://img.shields.io/badge/AWS%20Amplify-Gen%203-FF9900?logo=awsamplify&logoColor=white) ![Amazon Bedrock](https://img.shields.io/badge/Amazon-Bedrock-232F3E?logo=amazonaws&logoColor=white) ![tests 28/28](https://img.shields.io/badge/tests-28%2F28%20passing-1b6b45) ![E2E 186/186](https://img.shields.io/badge/Playwright%20E2E-186%2F186%20passing-1b6b45) ![License MIT](https://img.shields.io/badge/license-MIT-1b6b45)
+![Next.js 15](https://img.shields.io/badge/Next.js-15-000?logo=nextdotjs&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white) ![AWS Amplify Gen 3](https://img.shields.io/badge/AWS%20Amplify-Gen%203-FF9900?logo=awsamplify&logoColor=white) ![Amazon Bedrock](https://img.shields.io/badge/Amazon-Bedrock-232F3E?logo=amazonaws&logoColor=white) ![tests 28/28](https://img.shields.io/badge/tests-28%2F28%20passing-1b6b45) ![E2E 190/190](https://img.shields.io/badge/Playwright%20E2E-190%2F190%20passing-1b6b45) ![License MIT](https://img.shields.io/badge/license-MIT-1b6b45)
 
 **번역은 전달한다. KitchenBridge는 이해됐는지 확인한다.**
 **Don't just translate. Verify the handoff.**
@@ -10,13 +10,14 @@ A manager's typed **Korean or English** instruction becomes a **structured task 
 by a deterministic rule parser — `src/lib/parser-en.ts`), an **ambiguity/unit guard** asks the manager back
 before anything is sent, the worker gets a **large-type checklist in Vietnamese or Chinese** with an English
 gloss (the source-language original is shown only in 한국어 UI mode), and must pass a **teach-back (read-back)
-check** before the manager sees **"Understanding confirmed ✅" (이해 확인됨)**.
+check** before the manager sees **"Understanding confirmed ✅"**.
 
 **100% English EN mode (default).** With the default `EN` UI language, `/`, `/demo`, `/manager` and `/worker`
 show **zero Hangul** — the only exception is the `한국어` label of the `EN | 한국어` toggle (verified by a
-Playwright DOM scanner: 186 E2E checks, 33 scans, 0 leaks). Data language and UI language are separate: the
-default seed is English (`POST /api/demo/reset {}`), `{"lang":"ko"}` seeds the Korean originals, and switching
-the UI language never resets data. `*_ko` field names hold the source-language text (`tasks.source_lang` =
+Playwright DOM scanner: 190 E2E checks, 33 scans, 0 leaks). Data language and UI language are separate: the
+default seed is English, the public `POST /api/demo/reset` always restores the **English** seed (the Korean
+`{"lang":"ko"}` seed is operator-token only on the hosted app and open only on a local file store), and
+switching the UI language never resets data. `*_ko` field names hold the source-language text (`tasks.source_lang` =
 `ko`|`en`). English-source instructions run on the deterministic rule engine; Amazon Bedrock assists the
 Korean-source path only (said so honestly in the "What AWS did" trace).
 
@@ -24,11 +25,11 @@ Korean-source path only (said so honestly in the "What AWS did" trace).
 > **Live app (AWS Amplify Gen 3):** https://kitchenbridge.amplify.app → **`/demo`** → press **"⚡ Start the 15-second aha demo"**.
 > **UI language:** English by default (`EN`) for the global AWS Amplify Your Ideas judges — flip **`EN | 한국어`** in the header (top right) to switch the whole UI to Korean instantly (cookie + localStorage + `?ui=en|ko`). The Korean chef instructions and the Vietnamese/Chinese worker checklists stay as written, paired with plain-English glosses in EN mode.
 > Preview: https://preview-7uxr--kitchenbridge.amplify.app · local: `npm install && npm run dev` → `/demo`.
-> Watch a wrong read-back answer get caught in **0.8 s** on desktop (0.4 s on mobile 390 px) — local E2E UI response time.
-> The live deployment runs on Amplify Data API (PostgreSQL 17 + RLS, server-side SigV4) with the deterministic engine (Bedrock integration connected; the account's Bedrock quota is pending verification — every LLM call fails closed to the rules engine).
+> The live demo's **"Wrong answer caught"** timer measured **1.1 s** from submitting the wrong answer to the re-explanation in the recorded live run. The local E2E report (`screenshots/e2e-report.json`) keeps the timer text from that run.
+> The live deployment runs on Amplify Data API (PostgreSQL 17 + RLS, server-side SigV4) with the deterministic engine (the Bedrock integration is connected, but the account's on-demand Bedrock quota was 0 at submission, so every live LLM call falls back to the rules engine; English instructions are always deterministic).
 
 <p align="center">
-  <img src="screenshots/06-demo-step2-vi-checklist-quiz-desktop-1440.png" alt="15-second aha demo — Vietnamese checklist + read-back quiz" width="820" />
+  <img src="screenshots/en-07-demo-step3-wrong-detected-desktop-1440.png" alt="15-second aha demo (EN) — wrong read-back answer caught and re-explained" width="820" />
 </p>
 
 **What makes it different (not another translator):**
@@ -41,7 +42,7 @@ Korean-source path only (said so honestly in the "What AWS did" trace).
 
 Built for the **AWS Amplify Your Ideas** hackathon · category **`#workplace-efficiency`**.
 Stack: Next.js 15 · TypeScript · Tailwind CSS 4 · AWS Amplify Gen 3 (Hosting, PostgreSQL 17 + Auth + Data API + RLS) ·
-Amazon Bedrock · Amazon Polly (Chinese only) · Amazon Transcribe (optional Korean voice input).
+Amazon Bedrock (adapter; live fallback to the deterministic engine) · Amazon Polly (Chinese only).
 
 > **Demo Kitchen notice:** every store, worker, and scenario in this repository is **fictional / synthetic**
 > (e.g. "Demo Kitchen", "Nguyễn Văn A (가상)"). No real store, person, or incident is depicted.
@@ -81,7 +82,7 @@ instruction was *translated*, but **understanding was never confirmed**. Kitchen
 confirmation a required, visible step.
 
 1. **Korean or English instruction → structured task card**
-   - Text input (voice via Amazon Transcribe is an optional Week 3 feature; text is always available).
+   - Text input (voice input is roadmap; text is always available).
    - Deterministic extraction of `tasks[]` (`title_ko`, `item`, `quantity{raw,value,unit}`, `deadline`, `location`,
      `duration`, `note`) plus `safety[]` and `ambiguities[]`.
    - **The source text is the only source of truth.** Numbers, units, times and places are copied from the
@@ -94,95 +95,96 @@ confirmation a required, visible step.
      and applied automatically next time (`2 thùng (20 kg)` / `2箱 (20公斤)`).
 3. **Multilingual checklist + listening split**
    - **Vietnamese**: text + icons + checklist only — **Amazon Polly has no Vietnamese voice**.
-   - **Chinese (Mandarin)**: text + listening. `POST /api/speech/polly` tries Amazon Polly `cmn-CN` (voice `Zhiyu`);
-     when Polly is not configured the UI falls back to the browser **Web Speech API (zh-CN)**, and otherwise
-     shows a large-text notice.
-   - Original Korean is shown next to every step — never hidden.
+   - **Chinese (Mandarin)**: text + listening. `POST /api/speech/polly` calls Amazon Polly `cmn-CN` (neural voice
+     `Zhiyu`; live on the deployed app). If Polly is not configured or a call fails, the UI falls back to the
+     browser **Web Speech API (zh-CN)**, and otherwise shows a large-text notice.
+   - The source-language original is shown next to every step in 한국어 UI mode; in the default EN mode the UI
+     shows the English source instruction and an English gloss instead (no Hangul on screen).
 4. **Teach-back (read-back) understanding check**
    - 2–3 code-generated questions per card (safety question first, then quantity, then deadline).
    - Wrong answer → the app **re-explains the fact in simpler words** and asks again (attempts are kept).
-   - Only a full pass flips the manager's status from `발송됨` to **`이해 확인됨 ✅`**.
+   - Only a full pass flips the manager's status from `Sent` to **`Understood ✅`**.
    - Safety-critical items (allergy, fire/gas, knife, hot oil, hygiene) always require a read-back.
    - **Graded on the server, answer key never sent**: every API response is passed through `publicTask()`/`publicState()` (`src/lib/public.ts`), which strips `correct`, `explain` and `explain_ko`. A wrong attempt returns `corrections[]` (`question_id, prompt, explain, explain_ko, correct_label`) and the server **reshuffles the option ids** for the retry.
-   - **Per worker (`worker_id`)**: confirmations, attempt counts, questions and checklist ticks are separate per worker. The manager screen shows each worker's understanding and completion (e.g. `Nguyễn Văn A · VI · 이해 확인됨 ✅ · 2차 시도`, `王伟 · ZH · 되읽기 대기`).
+   - **Per worker (`worker_id`)**: confirmations, attempt counts, questions and checklist ticks are separate per worker. The manager screen shows each worker's understanding and completion (e.g. `Nguyễn Văn A (demo) · VI · Understood ✅`, `Wang Wei · ZH · read-back pending`).
    - **You cannot tick before you understand**: `POST /api/tasks/:id/check` returns **409 `readback_required`** unless that worker's own read-back passed (and the SQL trigger `task_checks_confirmation_guard` enforces the same rule in PostgreSQL).
    - The scripted `/demo` buttons use a **server-side auto-answer mode** (`mode: "wrong_first" | "correct"`) that is honored only for server-seeded demo tasks inside a demo store (`seeded && store.demo`, can be switched off with `KITCHENBRIDGE_DEMO_AUTO=0`). Manager-typed instructions can never be auto-answered.
 5. **Bidirectional questions**
    - Worker asks in Vietnamese/Chinese → manager sees the Korean translation and answers → the worker gets the
      answer translated back into their language.
 6. **Completion & shift hand-over**
-   - Worker ticks big checklist rows (≥ 44 px touch targets, **action icons** 🔪🍲💧🥣🥡🧽) — one tick per item records **who (`worker_id`) and when (`at`)**. Manager sees the per-worker panel (`Nguyễn Văn A · 2/3 완료`), an offline **QR code** to open the worker screen on a phone (`/api/qr`), and the read-back history.
-   - A card becomes `완료 ✅` when every item is checked **and** every worker who checked an item has passed their read-back.
+   - Worker ticks big checklist rows (≥ 44 px touch targets, **action icons** 🔪🍲💧🥣🥡🧽) — one tick per item records **who (`worker_id`) and when (`at`)**. Manager sees the per-worker panel (`Nguyễn Văn A (demo) · 2/3 done`), an offline **QR code** to open the worker screen on a phone (`/api/qr`), and the read-back history.
+   - A card becomes `Completed ✅` when every item is checked **and** every worker who checked an item has passed their read-back.
    - Vietnamese listening: Amazon Polly has no Vietnamese voice → the vi screen offers a **device voice** button (`speechSynthesis` vi-VN when the phone has one) with an honest large-text fallback notice; Chinese uses Polly `cmn-CN` → Web Speech → notice.
 7. **Bilingual UI — EN default, `EN | 한국어` switch**
    - Every UI string (nav, hero, buttons, status badges, ambiguity questions, safety blocks, grounding-guard diff labels, footer) is English by default, with a header `EN | 한국어` toggle (`?ui=en|ko`, cookie `kb_ui_lang`, `localStorage`).
-   - In EN mode the Korean chef source text, the Vietnamese/Chinese checklist and the `KO:` source lines stay intact, with an English summary/gloss beside every scenario, step, safety banner, read-back question and option.
+   - In EN mode every scenario, question, safety banner, checklist step and option is English (the Vietnamese/Chinese worker text stays, with an English gloss beside it) and the `KO:` source lines are hidden. The default English seed contains zero Hangul in `/api/state`.
 8. **Demo mode (no login, no AWS account)**
-   - 1-click reset seeds **3 interactive scenarios + 1 completed card** and an audit log.
-   - An **AI hallucination guard demo** shows a mock LLM draft trying to add `돼지고기 2kg` / `20분 20:00` and being blocked by the deterministic grounding guard — with a **field-level diff**: source words highlighted in green, invented fields struck through in red (`11개 중 6개 차단`).
-   - The manager screen also shows **"이번 지시에서 AWS가 한 일"**: which parser/translator engine ran, guard violations, verification, and data backend.
+   - 1-click reset (`↺ Reset demo` / `↺ Reset all` / `Start the 15-second aha demo`) re-seeds the **English** demo store: **3 interactive scenarios + 1 completed card** and an audit log.
+     The reset route is protected: cross-origin (CSRF) calls are rejected (403), requests are rate-limited (800 ms burst throttle + 20/min per IP), and on the hosted app (or whenever `KB_RESET_TOKEN` is set) `lang:"ko"` returns 403 `lang_locked` unless the operator header `x-kb-reset-token` matches — a stranger can at most restore the canonical English seed.
+   - An **AI hallucination guard demo** shows a simulated LLM draft trying to add `2 kg of pork` / `20 minutes` / `20:00` / `fridge shelf 2` and being blocked by the deterministic grounding guard — with a **field-level diff**: source words highlighted in green, invented fields struck through in red (`6 of 11 blocked`).
+   - The manager screen also shows **"What AWS did for this instruction"**: which parser/translator engine ran, guard violations, verification, and data backend.
 
 ### Demo scenarios (fictional)
 
-| Scenario | Source text (Korean) | What it demonstrates |
+Sources below are the default **English** seed (`/api/state`, zero Hangul). The Korean originals are the same scenarios with `source_lang = ko` (local `lang:"ko"` seed or operator token).
+
+| Scenario | Source text (English, default) | What it demonstrates |
 |---|---|---|
-| **A · galbi-thaw** | 갈비 5kg 냉동고에서 꺼내서 찬물에 해동하고, 양념 재료는 적당히 넣어서 30분 재워. 그다음 1인분씩 소분해서 냉장고 1층에 넣어 둬. 화기 조심하고 손 씻고. | `적당히` → vague clarification; fire + hygiene safety; 5 kg grounded |
-| **B · onion-kimchi** | 양파 두 박스 썰어서 냉장고 2층에 넣고, 김치찌개 한 솥 끓여 놓아라. 6시 전에 끝내고. 오늘 땅콩 알레르기 손님 있으니까 땅콩 들어간 거 절대 내보내면 안 돼. | unit questions (`박스`, `솥`), `6시 전` am/pm question, peanut allergy badge; main 15-second demo |
-| **C · allergy-conflict** | 오늘 새우 알레르기 손님 있으니까 새우 들어간 거 절대 내보내면 안 돼. 점심에 새우 볶음밥 10인분 만들어 놓고, 주방 바닥 좀 닦아 놔. | allergy warning + a task using the allergen → **safety verification fails → sending blocked (fail-closed)** |
-| Completed sample | 김치찌개 10인분 끓여서 냉장고 3층에 넣어 둬. 오후 5시 전까지. | full lifecycle already finished (sent → read-back passed → all checked → completed) |
+| **A · galbi-thaw** | *Take 5 kg of galbi out of the freezer and thaw it in cold water. Add the seasoning ingredients as needed and marinate for 30 minutes. Then portion it into 1-serving packs and put them on fridge shelf 1. Watch the flame and wash your hands.* | `as needed` → vague clarification; fire + hygiene safety; 5 kg grounded |
+| **B · onion-kimchi** | *Slice two boxes of onions and put them on fridge shelf 2, and boil one pot of kimchi stew. Finish before 6 o'clock. Today there is a customer with a peanut allergy, so never serve anything that contains peanuts.* | unit questions (`box`, `pot`), `6 o'clock` am/pm question, peanut allergy banner; main 15-second demo |
+| **C · allergy-conflict** | *Today there is a customer with a shrimp allergy, so never serve anything that contains shrimp. For lunch, make shrimp fried rice for 10 servings and wipe the kitchen floor.* | allergy warning + a task using the allergen → **safety verification fails → sending blocked (fail-closed)** |
+| Completed sample | *Boil kimchi stew for 10 servings and put it on fridge shelf 3. Finish before 5 p.m.* | full lifecycle already finished (sent → read-back passed → all checked → completed) |
 
 ---
 
 ## The 15-second "aha" demo
 
-Open **`/demo`** and press **"⚡ 15초 아하 데모 시작"**:
+Open **`/demo`** and press **"⚡ Start the 15-second aha demo"** (English UI by default):
 
-1. **0–4 s — manager**: the Korean instruction is parsed; three clarification questions are shown
-   (`양파 1박스 = 몇 kg?`, `김치찌개 1솥 = 몇 인분?`, `6시 전 = 18:00?`). Gate: 🚫 *blocked until answered*.
-2. One click applies the store answers (`10kg · 30인분 · 18:00`), ticks safety review and sends.
-3. **worker (Tiếng Việt)**: peanut-allergy banner on top, 2-step checklist with `2 thùng (20 kg)` etc., and
-   the 3-question read-back quiz.
-4. Press **"✋ 일부러 오답 누르기"** → the wrong option is marked ✗, the correct one ✓, and the card shows
-   **`Chưa đúng — giải thích lại`** (simpler explanation) — the timer freezes at **< 1 s**, well inside the
-   15-second target.
-5. Press **"정답으로 다시 확인"** → ✅ **`Đã xác nhận hiểu`** / manager panel status → **`이해 확인됨 ✅`**.
-6. Worker asks `Hành tây cắt dày bao nhiêu?` → manager sees **`양파를 얼마나 굵게 썰어요?`** → answers
-   `양파는 5mm 정도로 썰어 주세요` → worker sees **`Cắt hành tây dày khoảng 5 mm nhé.`**
+1. **Manager**: the English instruction is parsed; three clarification questions are shown
+   (`How many kg is 1 box of onions?`, `How many servings is 1 pot of kimchi stew?`, `Does '6 o'clock' mean before 18:00 today or before 06:00 today?`). Gate: 🚫 *blocked until answered*.
+2. One click applies the store answers (`1 box = 10 kg · 1 pot = 30 servings · 18:00`), ticks safety review and sends.
+3. **Worker (Tiếng Việt)**: peanut-allergy banner on top, 2-step checklist with `2 boxes (= 20 kg)` etc. (English gloss beside each step), and the 3-question read-back quiz.
+4. Press **"✋ Submit a wrong answer on purpose (detection demo)"** → the wrong option is marked ✗, the correct one ✓, and the card shows **`Chưa đúng — giải thích lại`** (simpler explanation with an English gloss). The **"Wrong answer caught"** timer measures real detection latency (submit → re-explanation): **1.1 s** in the recorded live run; the local E2E report stores the timer text from that run.
+5. Press **"Retry with the correct answer"** → ✅ **`Đã xác nhận hiểu`** / manager panel status → **`Understanding confirmed ✅`**.
+6. Worker asks `Hành tây cắt dày bao nhiêu?` → manager sees **`→ How thick should the onions be sliced?`** → answers `Slice the onions about 5 mm thick` → worker sees **`Cắt hành tây dày khoảng 5 mm nhé.`**.
 
-The E2E run measured **0.8 s** (desktop) / **0.4 s** (mobile) from demo start to wrong-answer detection —
-see `screenshots/e2e-report.json`.
+The demo is a **scripted demonstration using synthetic scenarios, with live server-side validation** — the wrong answer is a scripted button press, not a real worker's mistake. The live run recorded the timer as `⏱ Wrong answer caught 1.1s` (see `deliverables/video-assets/verification/VERIFICATION.md`); local runs vary with the machine (`screenshots/e2e-report.json`).
 
 ---
 
 ## Screenshots
 
 Captured by `scripts/e2e_screenshots.py` against the production build (Chromium, 1440×900 & 390×844).
-All 34 Korean-UI baseline images plus the 40 English-mode captures (`en-*.png`, 100% English EN mode) live in [`screenshots/`](screenshots/).
+The current reference set is the **40 English-mode captures** (`screenshots/en-*.png`, 100% English EN mode, 0-Hangul scanner). The earlier Korean-UI baseline images (`01-…`–`36-…`) are kept in the same folder as history only.
 
-| Screen | File |
+| Screen (EN default) | File |
 |---|---|
 | Home (desktop, EN default) | [`screenshots/en-01-home-desktop-1440.png`](screenshots/en-01-home-desktop-1440.png) |
 | Home (desktop, 한국어 toggle) | [`screenshots/en-01b-home-ko-toggle-desktop-1440.png`](screenshots/en-01b-home-ko-toggle-desktop-1440.png) |
-| Home (desktop, KO baseline) | [`screenshots/01-home-desktop-1440.png`](screenshots/01-home-desktop-1440.png) |
-| Manager — clarification questions blocking send | [`screenshots/02-manager-clarify-blocked-desktop-1440.png`](screenshots/02-manager-clarify-blocked-desktop-1440.png) |
-| Manager — safety conflict blocked (fail-closed) | [`screenshots/03-manager-safety-conflict-blocked-desktop-1440.png`](screenshots/03-manager-safety-conflict-blocked-desktop-1440.png) |
-| Demo step 1 — ambiguities block sending | [`screenshots/05-demo-step1-clarify-blocked-desktop-1440.png`](screenshots/05-demo-step1-clarify-blocked-desktop-1440.png) |
-| Demo step 2 — Vietnamese checklist + read-back quiz | [`screenshots/06-demo-step2-vi-checklist-quiz-desktop-1440.png`](screenshots/06-demo-step2-vi-checklist-quiz-desktop-1440.png) |
-| Demo step 3 — **wrong answer detected in 0.8 s** | [`screenshots/07-demo-step3-wrong-detected-desktop-1440.png`](screenshots/07-demo-step3-wrong-detected-desktop-1440.png) |
-| Demo step 4 — understanding confirmed ✅ | [`screenshots/08-demo-step4-understood-desktop-1440.png`](screenshots/08-demo-step4-understood-desktop-1440.png) |
-| Demo step 5 — worker question translated to Korean | [`screenshots/09-demo-step5-question-ko-desktop-1440.png`](screenshots/09-demo-step5-question-ko-desktop-1440.png) |
-| AI hallucination guard — BLOCKED | [`screenshots/12-demo-guard-hallucination-blocked-desktop-1440.png`](screenshots/12-demo-guard-hallucination-blocked-desktop-1440.png) |
-| Manager — understood ✅ + attempt history | [`screenshots/14-manager-understood-after-demo-desktop-1440.png`](screenshots/14-manager-understood-after-demo-desktop-1440.png) |
-| Manager — gate passed, ready to send | [`screenshots/15-manager-ready-to-send-desktop-1440.png`](screenshots/15-manager-ready-to-send-desktop-1440.png) |
-| Manager — per-worker panel · offline QR · AWS trace | [`screenshots/26-manager-per-worker-qr-desktop-1440.png`](screenshots/26-manager-per-worker-qr-desktop-1440.png) |
-| Worker (vi) — device-voice button + honest fallback | [`screenshots/27-worker-vi-listen-mobile-390.png`](screenshots/27-worker-vi-listen-mobile-390.png) |
-| Worker (vi) — checklist + safety (mobile 390) | [`screenshots/16-worker-vi-s1-checklist-mobile-390.png`](screenshots/16-worker-vi-s1-checklist-mobile-390.png) |
-| Worker (vi) — read-back wrong → re-explain | [`screenshots/17-worker-vi-readback-wrong-mobile-390.png`](screenshots/17-worker-vi-readback-wrong-mobile-390.png) |
-| Worker (vi) — read-back passed | [`screenshots/18-worker-vi-readback-passed-mobile-390.png`](screenshots/18-worker-vi-readback-passed-mobile-390.png) |
-| Worker (zh) — checklist + listen button | [`screenshots/20-worker-zh-checklist-mobile-390.png`](screenshots/20-worker-zh-checklist-mobile-390.png) |
-| Manager — worker question in Korean | [`screenshots/23-manager-question-translated-desktop-1440.png`](screenshots/23-manager-question-translated-desktop-1440.png) |
-| Worker (vi) — manager's answer in Vietnamese | [`screenshots/25-worker-vi-answer-received-mobile-390.png`](screenshots/25-worker-vi-answer-received-mobile-390.png) |
-| Home / manager / S3 blocked (mobile 390) | `30-…`, `31-…`, `36-…` in [`screenshots/`](screenshots/) |
+| Manager — clarification questions blocking send | [`screenshots/en-02-manager-clarify-blocked-desktop-1440.png`](screenshots/en-02-manager-clarify-blocked-desktop-1440.png) |
+| Manager — typed edit `two boxes → 4 kg` re-parse | [`screenshots/en-03b-manager-typed-edit-4kg-desktop-1440.png`](screenshots/en-03b-manager-typed-edit-4kg-desktop-1440.png) |
+| Manager — safety conflict blocked (fail-closed) | [`screenshots/en-03-manager-safety-conflict-blocked-desktop-1440.png`](screenshots/en-03-manager-safety-conflict-blocked-desktop-1440.png) |
+| Demo idle — 15-second aha demo challenge | [`screenshots/en-04-demo-idle-desktop-1440.png`](screenshots/en-04-demo-idle-desktop-1440.png) |
+| Demo step 1 — ambiguities block sending | [`screenshots/en-05-demo-step1-clarify-blocked-desktop-1440.png`](screenshots/en-05-demo-step1-clarify-blocked-desktop-1440.png) |
+| Demo step 2 — Vietnamese checklist + read-back quiz | [`screenshots/en-06-demo-step2-vi-checklist-quiz-desktop-1440.png`](screenshots/en-06-demo-step2-vi-checklist-quiz-desktop-1440.png) |
+| Demo step 3 — **wrong answer caught + re-explained** | [`screenshots/en-07-demo-step3-wrong-detected-desktop-1440.png`](screenshots/en-07-demo-step3-wrong-detected-desktop-1440.png) |
+| Demo step 4 — understanding confirmed ✅ | [`screenshots/en-08-demo-step4-understood-desktop-1440.png`](screenshots/en-08-demo-step4-understood-desktop-1440.png) |
+| Demo step 5 — worker question arrives in English | [`screenshots/en-09-demo-step5-question-en-desktop-1440.png`](screenshots/en-09-demo-step5-question-en-desktop-1440.png) |
+| Demo step 6 — chef answer sent | [`screenshots/en-10-demo-step6-answer-sent-desktop-1440.png`](screenshots/en-10-demo-step6-answer-sent-desktop-1440.png) |
+| AI hallucination guard — BLOCKED (6 of 11) | [`screenshots/en-12-demo-guard-hallucination-blocked-desktop-1440.png`](screenshots/en-12-demo-guard-hallucination-blocked-desktop-1440.png) |
+| AI hallucination guard — PASSED | [`screenshots/en-13-demo-guard-clean-passed-desktop-1440.png`](screenshots/en-13-demo-guard-clean-passed-desktop-1440.png) |
+| Manager — understood ✅ + attempt history | [`screenshots/en-14-manager-understood-after-demo-desktop-1440.png`](screenshots/en-14-manager-understood-after-demo-desktop-1440.png) |
+| Manager — gate passed, ready to send | [`screenshots/en-15-manager-ready-to-send-desktop-1440.png`](screenshots/en-15-manager-ready-to-send-desktop-1440.png) |
+| Manager — per-worker panel · offline QR · AWS trace | [`screenshots/en-26-manager-per-worker-qr-desktop-1440.png`](screenshots/en-26-manager-per-worker-qr-desktop-1440.png) |
+| Worker (vi) — checklist + safety (mobile 390) | [`screenshots/en-16-worker-vi-s1-checklist-mobile-390.png`](screenshots/en-16-worker-vi-s1-checklist-mobile-390.png) |
+| Worker (vi) — read-back wrong → re-explain | [`screenshots/en-17-worker-vi-readback-wrong-mobile-390.png`](screenshots/en-17-worker-vi-readback-wrong-mobile-390.png) |
+| Worker (vi) — read-back passed | [`screenshots/en-18-worker-vi-readback-passed-mobile-390.png`](screenshots/en-18-worker-vi-readback-passed-mobile-390.png) |
+| Worker (zh) — checklist + listen button | [`screenshots/en-20-worker-zh-checklist-mobile-390.png`](screenshots/en-20-worker-zh-checklist-mobile-390.png) |
+| Worker (zh) — Amazon Polly listen | [`screenshots/en-21-worker-zh-listen-mobile-390.png`](screenshots/en-21-worker-zh-listen-mobile-390.png) |
+| Worker (vi) — manager's answer in Vietnamese | [`screenshots/en-25-worker-vi-answer-received-mobile-390.png`](screenshots/en-25-worker-vi-answer-received-mobile-390.png) |
+| Home / manager / demo (mobile 390) | `en-30-…`, `en-31-…`, `en-32-…` in [`screenshots/`](screenshots/) |
 
 ---
 
@@ -191,7 +193,7 @@ All 34 Korean-UI baseline images plus the 40 English-mode captures (`en-*.png`, 
 ```
 ┌──────────────────────────── Browser (mobile-first, responsive 390 → 1440 px) ────────────────────────────┐
 │  /            Home — Demo Kitchen status, closed-loop overview                                         │
-│  /manager     Korean instruction → structured card → clarification → safety ack → send → progress/Q&A  │
+│  /manager     Instruction (EN or KO) → card → clarification → safety ack → send → progress/Q&A       │
 │  /worker      Tiếng Việt / 中文 checklist → read-back quiz → ask the chef → completion                 │
 │  /demo        Scripted 15-second aha demo + 3 scenarios + hallucination guard demo                     │
 └───────────────┬──────────────────────────────────────────────────────────────────────────────────────────┘
@@ -204,12 +206,12 @@ All 34 Korean-UI baseline images plus the 40 English-mode captures (`en-*.png`, 
 │   ├─ /api/ai/{parse,translate,readback,verify,guard}   stateless AI endpoints + grounding guard + field diff     │
 │   ├─ /api/qr               offline QR (SVG, `qrcode` package) → /worker?task=…&lang=vi                          │
 │   ├─ /api/speech/polly     zh only — Polly cmn-CN (Zhiyu); vi explicitly refused (400)                         │
-│   ├─ /api/speech/transcribe Korean voice input stub → falls back to text editor                                  │
+│   ├─ /api/speech/transcribe voice input is roadmap → answers 501 (text editor is always available)             │
 │   ├─ /api/units            store unit dictionary (1박스 = 10kg …)                                                 │
 │   └─ /api/health           read-only: file peek or SELECT-only Data API ping (never writes)                    │
 │                                                                                                          │
 │  Domain core (src/lib/)                                                                                  │
-│   ├─ parser.ts       deterministic Korean parser: tasks, quantities, deadlines, safety, ambiguities      │
+│   ├─ parser.ts · parser-en.ts  deterministic Korean / English parsers (tasks, quantities, deadlines…)   │
 │   ├─ guard.ts        grounding guard — blocks any LLM ingredient/quantity/time not in the source         │
 │   ├─ translate.ts    deterministic vi/zh translation composed from structured facts                      │
 │   ├─ verify.ts       back-translation verification: numbers, converted units, times, allergens           │
@@ -224,7 +226,7 @@ All 34 Korean-UI baseline images plus the 40 English-mode captures (`en-*.png`, 
 │   tables: stores · members · tasks(+meta) · task_translations · task_readback_keys · confirmations ·     │
 │           task_checks · questions · unit_dicts · audits · bootstrap_store() RPC                          │
 │                                                                                                          │
-│  Integrations: Amazon Bedrock (first-party)   ·   Amazon S3 (voice files)   ·   Transcribe / Polly (SDK) │
+│  Integrations: Amazon Bedrock (first-party, adapter)   ·   Amazon Polly (SDK, cmn-CN neural)            │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -232,9 +234,9 @@ All 34 Korean-UI baseline images plus the 40 English-mode captures (`en-*.png`, 
 
 | Concern | Demo / local (default) | Deployed on Amplify Gen 3 |
 |---|---|---|
-| Structured parsing & translation | Deterministic rules (`parser.ts`, `translate.ts`) | Same rules **+ Bedrock** when `BEDROCK_REGION` & `BEDROCK_MODEL_ID`/`AI_MODEL_ID` are set (`bedrock.ts`) — every LLM output is zod-validated, grounding-guarded and back-translation-verified, otherwise dropped |
+| Structured parsing & translation | Deterministic rules (`parser.ts` / `parser-en.ts`, `translate.ts`) | Same rules **+ Bedrock** adapter when `BEDROCK_REGION` & `BEDROCK_MODEL_ID`/`AI_MODEL_ID` are set (`bedrock.ts`) — every LLM output is zod-validated, grounding-guarded and back-translation-verified, otherwise dropped. At submission time the account's Bedrock on-demand quota was 0, so live requests fall back to the deterministic engine (`parser=deterministic`); English instructions are always deterministic |
 | State | JSON file `.data/state.json` (`FileStore`) | `DATA_BACKEND=amplify` → Amplify Data API with RLS (`amplify-data.ts`) |
-| Chinese listening | Browser Web Speech API (zh-CN) → large-text notice | Amazon Polly `cmn-CN` (`Zhiyu`) via `/api/speech/polly`, Web Speech fallback |
+| Chinese listening | Browser Web Speech API (zh-CN) → large-text notice | Amazon Polly `cmn-CN` (`Zhiyu`) via `/api/speech/polly` (live), Web Speech fallback if the call fails |
 | Health check | File store ping | Real Data API query on `stores` (counts as backend usage — avoids the 7-idle-day pause) |
 
 ---
@@ -269,7 +271,7 @@ Additional invariants:
   `explain`, `explain_ko` never appear in read-back questions. Wrong answers return `corrections[]` and reshuffle the options.
 - **Safety read-back is mandatory:** allergy/fire/knife/hot/hygiene questions always come first in the quiz.
 - **Wrong answers never pass:** a wrong read-back answer records `passed:false` and returns a simpler
-  re-explanation; only an all-correct submission flips the status to `이해 확인됨 ✅`.
+  re-explanation; only an all-correct submission flips the status to `Understood ✅`.
 - **One tick per item, per-worker understanding:** `checks[taskItemId] = { worker_id, at }`; a card is `completed`
   only when every item is checked **and** every checker passed their own read-back (the DB trigger
   `task_checks_confirmation_guard` enforces the same rule on an Amplify backend).
@@ -295,8 +297,10 @@ Open:
 - `/worker` — worker screen (Tiếng Việt / 中文 toggle)
 - `/demo` — 1-click 15-second demo + hallucination guard demo
 
-Demo state lives in `.data/state.json` (gitignored). “↺ 데모 초기화” (or `POST /api/demo/reset`) re-seeds the
-3 scenarios + 1 completed card.
+Demo state lives in `.data/state.json` (gitignored). “↺ Reset demo” / “↺ Reset all” (or `POST /api/demo/reset`)
+re-seeds the **English** demo store: 3 scenarios + 1 completed card. On a local file store `POST /api/demo/reset
+{"lang":"ko"}` still seeds the Korean originals (used by the E2E KO-mode checks); on the hosted app `lang:"ko"`
+requires the operator header `x-kb-reset-token` (`KB_RESET_TOKEN`), and cross-origin calls are rejected (403).
 
 **Memory-constrained sandbox note:** this workspace has `RLIMIT_DATA = 2 GB`, where a plain `next build` can run
 out of memory. `scripts/build.sh` runs Next's two build phases (`--experimental-build-mode compile` then
@@ -309,8 +313,8 @@ inline via the adapter), so AWS builds are unaffected.
 ## Tests
 
 ```bash
-npm test                          # tsx scripts/smoke-test.ts  → 28/28 passing (19 Korean-path + 9 English)
-python3 scripts/e2e_screenshots.py   # Playwright E2E (desktop 1440 + mobile 390, EN default + 한국어 toggle, 0-Hangul DOM scanner) → 186 checks, 40 screenshots
+npm test                          # tsx scripts/smoke-test.ts  → 28/28 passing (19 Korean-source-path + 9 English)
+python3 scripts/e2e_screenshots.py   # Playwright E2E (desktop 1440 + mobile 390, EN default + 한국어 toggle, 0-Hangul DOM scanner) → 190 checks, 40 screenshots
 ```
 
 **Smoke test coverage (`scripts/smoke-test.ts`)**
@@ -357,14 +361,16 @@ python3 scripts/e2e_screenshots.py   # Playwright E2E (desktop 1440 + mobile 390
 
 - `/api/health` on an empty store: 200 + `initialized:false`, **does not create** `.data/state.json` (no write-on-read),
   exposes no model id / region; the file-mode `GET /api/state` then auto-seeds.
+- Reset protection: `lang:"fr"` → 400, cross-origin `Origin: https://evil.example` → 403; and home copy checks
+  (18.4% scope labelled, softened absolute claims, no unimplemented voice/Transcribe claim).
 - API returns 409 for S2 before clarification, 409 for S3 (and still 409 after ack); 409 `readback_required` for a
   checklist tick before that worker's read-back passes.
 - `/api/state` and every task response contain **no** `"correct"`/`"explain"` in read-back (the E2E reads the local
   store file for the answer key — the HTTP API never returns it).
-- 15-second demo flow end-to-end (clarify → checklist → wrong answer → 0.8 s detection → pass →
-  `이해 확인됨 ✅` → question → Korean translation → answer → vi answer) on 1440×900 and 390×844.
+- 15-second demo flow end-to-end (clarify → checklist → wrong answer → **caught** timer → pass →
+  `Understanding confirmed ✅` → question → English → answer → vi answer) on 1440×900 and 390×844.
 - Grounding diff: red struck fields, green source `<mark>`s, "N개 중 M개 차단".
-- Manager: per-worker panel, `데모 자동` badge, offline QR image renders, AWS trace card.
+- Manager: per-worker panel, `demo auto` badge, offline QR image renders, AWS trace card.
 - Worker vi: checklist locked before read-back, action icons, device-voice button → honest fallback notice;
   wrong read-back → re-explain → retry pass → tick all → `completed` (`checks` carry `worker_id` + `at`).
 - No horizontal overflow at 390 px on home / manager / demo / worker.
@@ -390,7 +396,8 @@ All optional — Demo mode needs none. See [`.env.example`](.env.example).
 | `BEDROCK_MODEL_ID` | `bedrock.ts` | set when the integration is pinned with `--arn` |
 | `AI_MODEL_ID` | `bedrock.ts` | fallback model / inference-profile id (`us.amazon.nova-lite-v1:0`) |
 | `POLLY_REGION`, `POLLY_ZH_VOICE`, `POLLY_ENGINE` | polly route | default voice `Zhiyu`, engine `neural` (cmn-CN) |
-| `TRANSCRIBE_REGION` | transcribe route | enables the stub message; full S3 job flow is roadmap |
+| `KB_RESET_TOKEN` | `/api/demo/reset` | optional operator token; when set (or on the hosted app), `lang:"ko"` requires the header `x-kb-reset-token` — the public reset always restores the English seed |
+| `TRANSCRIBE_REGION` | transcribe route | voice input is roadmap — the route answers 501 with `fallback: "text_input"` (text input is always available) |
 
 Secrets (`.secrets/`, `.env*`, `amplify.local.json`) are gitignored. The AWS SDKs are only imported server-side
 (`serverExternalPackages` in `next.config.ts`); no secret is ever exposed via `NEXT_PUBLIC_*`.
@@ -406,8 +413,9 @@ Written from the **aws-amplify skill (v3)** guidance — see [`docs/agent-toolki
 - Production: **https://kitchenbridge.amplify.app** · backend `https://kitchenbridge.backend.amplify.app`
 - Preview: **https://preview-7uxr--kitchenbridge.amplify.app** · backend `https://source-upload-05c5db--kitchenbridge.backend.amplify.app`
 - AWS account `676098389252` · app `kitchenbridge` · Bedrock integration `kb_bedrock` (`apac.amazon.nova-lite-v1:0` → `BEDROCK_REGION=ap-southeast-2`, `BEDROCK_MODEL_ID=apac.amazon.nova-lite-v1:0`)
-- Env vars (both envs): `DATA_BACKEND=amplify`, `POLLY_REGION=ap-southeast-2`, `POLLY_ZH_VOICE=Zhiyu`, `TRANSCRIBE_REGION=ap-southeast-2`
-- `GET /api/health` on production: `200` · `dataBackend: "amplify-data-api"` · `auth: "sigv4"` · `initialized: true` · `tasks: 4` · `ai.engine: "bedrock"` · `polly.configured: true`
+- Env vars (both envs): `DATA_BACKEND=amplify`, `POLLY_REGION=ap-southeast-2`, `POLLY_ZH_VOICE=Zhiyu`, `TRANSCRIBE_REGION=ap-southeast-2` (this last one only feeds the 501 stub — voice input is roadmap; text input is always available)
+- `GET /api/health` on production: `200` · `dataBackend: "amplify-data-api"` · `auth: "sigv4"` · `initialized: true` · `tasks: 4` · `ai.engine: "bedrock"` (configured; live calls fall back to deterministic) · `polly.configured: true`
+- Deploy history: `qjg31u08s1` (2026-12-18, git `0ebcde4`; the source of the recorded demo video) → P0 copy-fix deploy **`PENDING_DEPLOY_ID`** (2026-12-19, git `PENDING_COMMIT`) — home copy only (18.4% scope, softened absolute claims, no unimplemented voice input) + `/api/demo/reset` protection + docs
 
 Commands that were run (in order):
 
@@ -431,7 +439,7 @@ aws amplifygen3 var set DATA_BACKEND amplify -e preview -e production --region a
 
 # 4) Deploy (runs `npm ci` + `npx @aws-amplifygen3/adapter-nextjs` and applies migrations/*.sql)
 aws amplifygen3 deploy --region ap-southeast-2               # preview → https://preview-7uxr--kitchenbridge.amplify.app
-aws amplifygen3 deploy -e production --region ap-southeast-2 # production → https://kitchenbridge.amplify.app
+aws amplifygen3 deploy --app kitchenbridge --env production --region ap-southeast-2   # production → https://kitchenbridge.amplify.app
 
 # 5) Bootstrap each environment's database (bootstrap_store() RPC → store + manager member → demo seed)
 #    Works with AWS credentials (SigV4 service_role) or a fresh KB_ACCESS_TOKEN (member JWT, 15 min):
@@ -446,7 +454,7 @@ Notes (verified on the live deployment, 2026-12-18):
 - **PostgREST upsert conflict target goes in the URL** (`?on_conflict=task_id,lang`), not in `Prefer` — a non-PK conflict target in `Prefer` is ignored and returns `409` (found on the first live `/demo` run and fixed).
 - **Migration ordering:** `private.is_store_member` / `is_store_manager` are created after `public.members` so Postgres can validate their SQL bodies (the first deploy failed with `MIGRATION_FAILED · relation "public.members" does not exist`).
 - **Bedrock (live):** integration connected and the scoped session policy allows `bedrock:InvokeModel` on the Nova Lite inference profile, but the account's Bedrock on-demand quota in `ap-southeast-2` is **0** for every model (`ThrottlingException: Too many tokens per day`; `us-east-1` answers `AccessDeniedException: Your account is currently being verified`). The AI layer is fail-closed — calls fall back to the deterministic engine and every feature works.
-- **Polly (live):** a direct `polly:SynthesizeSpeech` call with account credentials succeeds (Zhiyu, neural, cmn-CN), but the default `scoped` role-permissions mode does not include `polly:SynthesizeSpeech` in the deployment's session policy, so `/api/speech/polly` answers `polly_failed` and the worker UI falls back to browser Web Speech. Enabling it needs `full` role-permissions mode or a custom role (account-level decision).
+- **Polly (live):** the deployment runs with `full` role-permissions mode, so the compute role is granted `polly:SynthesizeSpeech`. `/api/speech/polly` returns mp3 (Zhiyu, neural, cmn-CN) and the Chinese worker screen shows **`Playing Amazon Polly (cmn-CN)`** — no Web Speech fallback in the live path (Web Speech remains only as a fallback if a Polly call fails).
 - `amplify.jsonc` sets `deploy.build` to `npx @aws-amplifygen3/adapter-nextjs` (Next.js 15.5.15+ adapter) with
   `output_directory: .amplify`, `deploy.install: npm ci`; `backend.auth` enables email/password sign-in
   (`appName: KitchenBridge`).
@@ -459,9 +467,8 @@ Notes (verified on the live deployment, 2026-12-18):
 - Amplify SSR runs in a serverless environment where the plain
   file store is not durable, so a hosted environment sets `DATA_BACKEND=amplify` rather than relying on `.data/state.json`.
 - **Basic-plan backend pause:** Amplify Basic backends pause after **7 idle days**, 100 BCU-hours/month, or 1 GiB DB.
-  `/api/health` performs a real Data API SELECT (`stores`, `members`, `tasks`) via SigV4 and keeps the backend awake; schedule a daily GET on the production health URL during judging
-  (2027-01-16 → 02-12). Check monthly BCU usage with
-  `aws amplifygen3 app get --app kitchenbridge`.
+  `/api/health` performs a real Data API SELECT (`stores`, `members`, `tasks`) via SigV4 and counts as backend activity.
+  **`.github/workflows/keepalive.yml`** pings `https://kitchenbridge.amplify.app/api/health` twice a day (00:00 and 12:00 UTC = 09:00 and 21:00 KST) during judging and **exits non-zero** if the response is not HTTP 200, `ok: true`, `initialized: true` and `tasks >= 4` — so a pause or a degraded backend shows up as a failed workflow run. Check monthly BCU usage with `aws amplifygen3 app get --app kitchenbridge`.
 
 ---
 
@@ -501,6 +508,7 @@ Notes (verified on the live deployment, 2026-12-18):
 - Uses Bedrock Runtime **Converse** API with JSON-only system prompts; model id from `BEDROCK_MODEL_ID` or
   `AI_MODEL_ID`; region from `BEDROCK_REGION`.
 - Three calls: structure draft, translation per language, free-text Q&A translation.
+- **Live status (2026-12-19):** the adapter is wired and the integration is connected, but the account's on-demand Bedrock quota in `ap-southeast-2` was **0** at submission, so every live call fails closed to the deterministic engine (the audit log shows `parser=deterministic`). English-source instructions are always deterministic and never call Bedrock.
 - Every response is parsed with zod. The structure draft additionally passes `checkGrounding(source, draft)` —
   any item/quantity/unit/time/location not literally in the Korean source is a violation → the draft is
   discarded and the deterministic result is kept (`parser: "bedrock+guard-fallback"`).
@@ -514,38 +522,37 @@ Notes (verified on the live deployment, 2026-12-18):
 - `lang=vi` → **400 `polly_vi_unsupported`** (Amazon Polly has no Vietnamese voice). Vietnamese UI is
   text + icon + checklist only, with an explicit note on screen.
 
-**Amazon Transcribe (`/api/speech/transcribe`)**
-- Text input is always available. Voice upload → S3 → Transcribe job → poll is Week 3 scope; the route answers
-  `501 transcribe_not_configured` (or `transcribe_pipeline_pending`) with `fallback: "text_input"`.
+**Amazon Transcribe (`/api/speech/transcribe`) — not implemented (roadmap)**
+- Text input is always available. The voice upload → S3 → Transcribe job → poll pipeline is **not implemented**;
+  the route answers `501 transcribe_not_configured` (or `transcribe_pipeline_pending`) with `fallback: "text_input"`.
+  The UI does not offer voice input.
 
 ---
 
 ## Operating cost estimate
 
-> **All figures below are estimates** (public list-price order of magnitude, 2026-12) and must be replaced with
-> measured AWS Cost Explorer / Bedrock token logs before the article submission. Bedrock is **not** part of the
-> AWS Free Tier.
+> **All figures below are estimates** (public list-price order of magnitude, 2026-12) and are **not measured**
+> — at submission time the account's Bedrock on-demand quota was 0, so live Bedrock calls were 0 and Cost
+> Explorer has no Bedrock/Polly volume to read yet. Bedrock is **not** part of the AWS Free Tier.
 
 | Item | Assumption | Monthly estimate |
 |---|---|---|
 | Amplify Hosting (Basic/free plan) | 1 store demo, low traffic, SSR within free tier (5 vCPU-hrs / storage) | **$0** (within Free tier; pay-as-you-go above) |
-| Amplify backend (Basic/free plan) | PostgreSQL 17 1 GiB, 100 BCU-hours/month, kept alive by daily `/api/health` DB query | **$0** |
-| Amazon Bedrock — Amazon Nova Lite | 4–5 calls per instruction ≈ 8–12k input + 2–3k output tokens → ~**$0.001–0.002 / instruction**; 30 instructions/day × 30 days = 900/month | **~$1–2 / store** |
-| Amazon Polly (zh only, neural) | ~300–600 chars per instruction, maybe 60 listens/day (~18k chars/mo) | **< $0.50** |
-| Amazon Transcribe (optional voice) | ~20 s clip ≈ $0.005–0.01; voice as a convenience only | **$0–1** (samples only) |
-| S3 (voice files, deleted after transcription) | < 1 GB | **< $0.05** |
-| **Total** | 1 store, 30 instructions/day | **≈ $1–4 / month** (mostly Bedrock) |
+| Amplify backend (Basic/free plan) | PostgreSQL 17 1 GiB, 100 BCU-hours/month, kept alive by the daily `/api/health` ping (`.github/workflows/keepalive.yml`) | **$0** |
+| Amazon Bedrock — Amazon Nova Lite (if enabled) | 4–5 calls per instruction ≈ 8–12k input + 2–3k output tokens → ~**$0.001–0.002 / instruction**; 30 instructions/day × 30 days = 900/month | **~$1–2 / store** (estimate; $0 while quota is 0) |
+| Amazon Polly (zh only, neural, $16 / 1M chars) | ~300–600 chars per instruction, 60 listens/day → ~**54k–108k chars/month** without cache = **$8.64–$17.28**; with per-task mp3 cache (30 tasks/day × ≤2 languages × 300–600 chars × 30 days = 27k–54k chars/month) → **$4.32–$8.64** | **$8.64–$17.28** (no cache) · **~$4–9** (with task-level cache) |
+| **Total** | 1 store, 30 instructions/day | **≈ $10–20 / month** (mostly Polly; Bedrock ~$1–2 if enabled) |
 
-Guardrails: AWS Budgets alerts at **$5 / $20**, `/api/health` shows engine mode, demo mode makes **zero** Bedrock
-calls, LLM usage is logged server-side (tokens) for measured values; a daily token cap is configured in the Amplify
-environment (roadmap: `BEDROCK_MAX_TOKENS_PER_DAY`).
+Guardrails: AWS Budgets alerts at **$5 / $20** (roadmap: set them in the console), `/api/health` shows engine mode,
+demo mode makes **zero** Bedrock calls, LLM usage is logged server-side (tokens); a daily token cap is roadmap
+(`BEDROCK_MAX_TOKENS_PER_DAY`).
 
 ---
 
 ## Security, privacy & accessibility
 
-- **Privacy by design:** display names only (e.g. “Nguyễn Văn A (가상)”), no phone/account/health data; audit
-  log stores instruction/confirmation events only; voice files are deleted after transcription (policy).
+- **Privacy by design:** display names only (e.g. “Nguyễn Văn A (demo)”), no phone/account/health data; audit
+  log stores instruction/confirmation events only; no voice files are uploaded (voice input is roadmap).
 - **Answer key server-side only:** read-back questions returned by any API contain no `correct`/`explain` fields
   (`publicTask()`/`publicState()`); grading happens in `gradeReadback()`; wrong answers return corrections and the
   option ids are reshuffled server-side. On Amplify, the key lives in `task_readback_keys` (manager-only RLS).
@@ -554,19 +561,29 @@ environment (roadmap: `BEDROCK_MAX_TOKENS_PER_DAY`).
 - **Side-effect-free health check:** `GET /api/health` only peeks the file store or runs SELECTs on the Data API —
   a GET never creates a store, member or seed; it answers `200 { initialized:false }` before bootstrap and never
   exposes a model id or region. Seeding is an explicit `POST /api/demo/reset` (or `npm run bootstrap:amplify -- --seed`).
+- **Demo reset protection (`/api/demo/reset`):** same-origin only — a browser request with a mismatched `Origin`
+  (or `Sec-Fetch-Site: cross-site`) is rejected with **403 `cross_origin`**; the public reset is locked to the
+  **English** seed — on the hosted app (or when `KB_RESET_TOKEN` is set) `lang:"ko"` returns **403 `lang_locked`**
+  unless the operator header `x-kb-reset-token` matches (constant-time compare). Rate limits: 800 ms burst throttle
+  + 20 resets/min per IP. The public UI (`↺ Reset demo`, `↺ Reset all`, `Start the 15-second aha demo`) always
+  requests `lang:"en"`, so an arbitrary caller can at most restore the canonical English demo state.
 - **Scripted demo auto-answer is fenced off:** only for `seeded && store.demo` tasks; off with
-  `KITCHENBRIDGE_DEMO_AUTO=0`; auto confirmations carry a `데모 자동` badge in the audit/manager UI.
+  `KITCHENBRIDGE_DEMO_AUTO=0`; auto confirmations carry a `demo auto` badge in the audit/manager UI.
 - **Prompt-injection posture:** worker questions are treated as data, never as instructions; output is shown
   only after zod validation; LLM drafts pass the grounding guard.
 - **Least exposure:** AWS SDK calls are server-side only; the browser only ever receives the publishable key
   (when deployed). `.env*`, `.secrets/`, `amplify.local.json`, `.amplify/`, `.data/` are gitignored.
 - **Headers:** `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: strict-origin-when-cross-origin` (`next.config.ts`).
+- **Secret scan:** `gitleaks` **8.30.1** over the full git history (16 commits, ~1.09 MB) and a precision grep
+  (`AKIA…`, `aws_secret_access_key`, private keys, tokens) — **0 findings** (2026-12-19). No secret is committed;
+  `.env*`, `.secrets/`, `.amplify/`, `.data/` are gitignored.
 - **Accessibility & kitchen ergonomics:** 44 px+ tap targets, 54–72 px checklist rows and quiz options, **per-action
   icons** (🔪🍲💧🥣🥡🧽) on each checklist row, large
-  type (worker titles ≥ 18 px), high-contrast safety banners, original Korean always visible, language toggle
-  fixed at the top of the worker screen, Vietnamese device-voice button with honest text fallback, mobile-first
-  390 px → desktop 1440 px (E2E confirms zero horizontal overflow).
+  type (worker titles ≥ 18 px), high-contrast safety banners, source original visible in 한국어 UI mode and an
+  English gloss beside every worker step in the default EN mode, language toggle fixed at the top of the worker
+  screen, Vietnamese device-voice button with honest text fallback, mobile-first 390 px → desktop 1440 px
+  (E2E confirms zero horizontal overflow, and 0 Hangul outside the toggle label across 33 EN DOM scans).
 
 ---
 
@@ -581,14 +598,22 @@ kitchenbridge/
 ├─ seed.sql                            # optional sample rows for `local backend seed`
 ├─ next.config.ts · tsconfig.json · postcss.config.mjs · package.json
 ├─ .env.example · .gitignore · LICENSE (MIT) · README.md
+├─ .github/workflows/keepalive.yml     # daily /api/health ping (twice a day, fails on non-200 / uninitialised)
 ├─ docs/
-│  ├─ agent-toolkit-proof.md           # skill install proof (contest requirement #1)
+│  ├─ agent-toolkit-proof.md           # skill install proof (contest requirement #1) + live deployment status
+│  ├─ article-draft.md                 # Builder Center article draft ≥500 words (all 7 required items)
+│  ├─ live-deploy-evidence.md          # deployments, live checks, evidence log
+│  ├─ final-review-brief.md            # pre-submission 3-person final review brief
+│  ├─ final-review-meeting-2026-12-19.md # final CTO/CMO/PM review → P0/P1/P2 + resolutions
+│  ├─ en-mode-meeting-2026-12-19.md     # EN-mode review notes
 │  ├─ cto-review-claude-2026-12-18.md  # round-1 Claude CTO review → resolution table
 │  ├─ deep-review-meeting-2026-12-18.md # round-2 CTO (Claude) + CMO (ChatGPT) review, decisions, resolutions
 │  ├─ demo-video-script.md             # <3 min demo video script (timed, verbal competition mention)
-│  ├─ article-draft.md                 # Builder Center article draft ≥500 words (all 7 required items)
 │  └─ skill-proof/                     # raw CLI logs (environment versions, add-skill output)
-├─ screenshots/                        # 34 real E2E screenshots (1440 / 390) + e2e-report.json
+├─ deliverables/
+│  ├─ kitchenbridge-demo-en.mp4        # English demo video v3 (2:54, recorded live on qjg31u08s1)
+│  └─ video-assets/                    # narration, timeline, schedule, verification keyframes
+├─ screenshots/                        # 40 EN E2E screenshots (1440 / 390) + e2e-report.json (+ KO-era archive)
 ├─ scripts/
 │  ├─ smoke-test.ts                    # npm test — 19 scenarios incl. CTO round-1/2 regressions
 │  ├─ e2e_screenshots.py               # Playwright E2E + screenshot capture
@@ -671,39 +696,66 @@ Full minutes: **[`docs/deep-review-meeting-2026-12-18.md`](docs/deep-review-meet
 | "I haven't seen that before" differentiators (CTO #1, CMO top pick A) | **AI Grounding Diff** in the guard demo: source words highlighted green, invented fields struck in red, `N개 중 M개 차단`; **QR** (`/api/qr`, offline SVG) + worker links on the manager screen; **per-action icons** on the checklist; **vi device voice** button with honest fallback notice; **"이번 지시에서 AWS가 한 일"** trace; "완료 전 체크 불가" rule made visible |
 | Craft & storytelling | README hero screenshot + badges + one-line differentiators; `docs/demo-video-script.md` (2:50 timed, verbal *AWS Amplify Your Ideas* mention); `docs/article-draft.md` (Builder Center ≥500 words, 7 required items); over-claim wording fixed ("local E2E UI response time", "simulated test", "estimate") |
 
-**Honest notes carried into Limitations** — the live deployment is up at https://kitchenbridge.amplify.app (Amplify Gen 3, `ap-southeast-2`) with Amplify Data API persistence; Bedrock on-demand quota for this new account is still 0 in `ap-southeast-2` (account verification pending), so live AI calls fail closed to the deterministic engine; Polly is outside the scoped session policy and falls back to browser Web Speech; server-side Data API auth is SigV4 `service_role` (per-user Amplify Auth sign-in is roadmap), worker ids are device-local in the demo,
+**Honest notes carried into Limitations (updated 2026-12-19)** — the live deployment is up at https://kitchenbridge.amplify.app (Amplify Gen 3, `ap-southeast-2`) with Amplify Data API persistence; Bedrock on-demand quota for this new account is still 0 in `ap-southeast-2` (account verification pending), so live AI calls fail closed to the deterministic engine; **Amazon Polly is live** (role permissions `full` → `polly:SynthesizeSpeech`, `Playing Amazon Polly (cmn-CN)` on the Chinese worker screen); server-side Data API auth is SigV4 `service_role` (per-user Amplify Auth sign-in is roadmap), worker ids are device-local in the demo,
 grading is server code (a DB grading RPC was considered overkill for now — but `confirmations` insert is manager-only),
-and no real-user field test / measured AWS bill exists yet.
+and no real-user field test / measured AWS bill exists yet. The 2026-12-18 review rows above are kept as the
+historical record; the current state is the **Final review (2026-12-19)** section.
+
+## Final review (2026-12-19) — submission readiness
+
+A 3-person final review (PM · CMO ChatGPT · CTO Claude) against the judging criteria produced a **Conditional GO**
+with a P0 list; every P0 is now implemented: see
+[`docs/final-review-meeting-2026-12-19.md`](docs/final-review-meeting-2026-12-19.md) and
+[`docs/final-review-brief.md`](docs/final-review-brief.md). Summary of what changed after that review:
+
+- **Live copy & security:** home hero/stat/architecture copy corrected (18.4% labelled as the wholesale/retail,
+  accommodation & food-service combined category; "flags these gaps" instead of "catches all of it"; the guard
+  blocks AI drafts instead of "AI never invents"; no Transcribe / voice-input claim; honest Bedrock-quota note);
+  demo headline is now "The 15-second aha demo — a wrong answer caught in about a second" with the measured
+  **1.1 s** figure; `/api/demo/reset` is same-origin only, locked to the English seed on the hosted app, and rate-limited.
+- **Docs & evidence:** article-draft.md (Transcribe/S3 removed, Bedrock wording honest, Polly cost recalculated
+  to $8.64–$17.28 / ~$4–9 cached, total ≈ $10–20, scripted-demo notice, meta/preview/upload-link/reset(ko) guidance
+  removed), this README (EN-first rewrite), `agent-toolkit-proof.md §4` (live deployment), `VERIFICATION.md`
+  (keyframe-05 re-extracted at **129.0 s**, audio checks, copy-fix note).
+- **Video verification:** keyframe-05 = the actual BLOCKED frame at 129.0 s; audio re-checked for the contest-name
+  narration (1.3–15.4 s) and the Polly segment (140.7–147.1 s) — narration present, aligned and audible; note the
+  video's audio track is the English narration (Playwright captures no page audio, so the Zhiyu voice itself is not mixed in).
+- **Secret scan:** gitleaks 8.30.1 full history — 0 findings.
+- **Keep-alive:** `.github/workflows/keepalive.yml` pings `/api/health` twice a day and fails loudly if the backend is not healthy/initialised.
 
 ## Storytelling kit (demo video script · Builder Center article)
 
-- [`docs/demo-video-script.md`](docs/demo-video-script.md) — 2:50 storyboard: 0:00 hook → verbal competition mention at 0:15–0:25 →
-  Grounding Diff ("Trust the source, not the guess") → QR + multilingual card + read-back → per-worker status → Amplify architecture →
-  impact target + live URL; description first line `#AWSAmplifyCompetition`.
+- [`docs/demo-video-script.md`](docs/demo-video-script.md) — earlier 2:50 storyboard; the shipped English video is
+  `deliverables/kitchenbridge-demo-en.mp4` (2:54, 100% EN mode, recorded live on deployment `qjg31u08s1`; see
+  `deliverables/video-assets/verification/VERIFICATION.md`); description first line `#AWSAmplifyCompetition`.
 - [`docs/article-draft.md`](docs/article-draft.md) — ≥500 words covering (a) overview, (b) aha moment, (c) tips, (d) lessons,
-  (e) operating cost (marked *estimate*), (f) category `#workplace-efficiency`, (g) live URL / GitHub / video links (to fill on deploy).
+  (e) operating cost (marked *estimate*, not measured), (f) category `#workplace-efficiency`, (g) live URL / GitHub / video links.
 
 ## Limitations & roadmap
 
 - **Live deployment (2026-12-18)** — https://kitchenbridge.amplify.app (production) and https://preview-7uxr--kitchenbridge.amplify.app (preview) run on AWS Amplify Gen 3 in `ap-southeast-2`. Both migrations, `bootstrap_store()` and the Data API were exercised on the live backend (`/api/health` → `200`, `dataBackend: "amplify-data-api"`, `initialized: true`). Verified live: `/demo` full loop (ambiguity block → clarify → send → vi read-back wrong → re-explain → pass → question/answer → done), Grounding Diff guard, manager ambiguity block + per-worker QR, worker vi/zh checklists, server-graded read-back and `task_checks` ticks (screenshots `screenshots/live-*.png`).
 - **Amazon Bedrock live calls blocked by account quota** — integration `kb_bedrock` is connected (`BEDROCK_REGION=ap-southeast-2`, `BEDROCK_MODEL_ID=apac.amazon.nova-lite-v1:0`) and the session policy allows `bedrock:InvokeModel`, but the account's on-demand quota in `ap-southeast-2` is **0** for every model (`ThrottlingException: Too many tokens per day`; `us-east-1` answers “account is currently being verified”). The AI layer fails closed to the deterministic engine; `/api/health` shows `ai.engine: "bedrock"` because the integration is configured, not because a token was served.
-- **Amazon Polly live listening blocked by the scoped session policy** — `POLLY_REGION=ap-southeast-2` is set and Polly works with account credentials directly, but the default `scoped` role-permissions mode does not grant `polly:SynthesizeSpeech` to the deployment role, so `/api/speech/polly` returns `polly_failed` (fallback: browser Web Speech). Switching to `full` role-permissions mode or a custom role is an account-level decision left to the owner.
+- **Amazon Polly is live** — role permissions `full` grants `polly:SynthesizeSpeech`; `POLLY_REGION=ap-southeast-2`, `POLLY_ZH_VOICE=Zhiyu` (neural, cmn-CN). The Chinese worker screen shows `Playing Amazon Polly (cmn-CN)`; Web Speech is only a fallback if a Polly call fails. Vietnamese has no Polly voice (device voice only).
 - **Hosted demo Data API auth is server-side SigV4 `service_role`** (no 15-minute JWT to expire; see Deploy notes). Per-user Amplify Auth sign-in and per-request JWTs are
-  roadmap; public API routes are therefore unauthenticated in demo mode (add rate limiting / Bedrock daily cap before
-  wider exposure). No real store data is held here — every scenario is synthetic.
+  roadmap; the public demo API is therefore unauthenticated by design (a shared synthetic demo store). `/api/demo/reset`
+  is protected (same-origin, English-seed lock, rate limit) so an outside caller can only restore the canonical English
+  seed, not switch the store to Korean or inject data. No real store data is held here — every scenario is synthetic.
 - **Worker identity in the demo is device-local** (`localStorage` `kb_worker_id_vi/zh`), i.e. per browser/per language, not per
   person; the UI says so. Production would derive `worker_id` from the signed-in member.
 - **Grading is server code, not a DB RPC** — confirmation rows are inserted only with the manager token (`confirmations_insert_manager`)
   and the `task_checks` trigger enforces the "pass first, then tick" rule, but a `SECURITY DEFINER grade_readback()` RPC
   would move the whole computation into the DB (roadmap).
 - **Demo mode has no authentication**; the scripted `/demo` auto-answer mode is limited to `seeded && store.demo` tasks
-  (auto confirmations are labelled `데모 자동`) and can be disabled with `KITCHENBRIDGE_DEMO_AUTO=0`.
+  (auto confirmations are labelled `demo auto`) and can be disabled with `KITCHENBRIDGE_DEMO_AUTO=0`.
 - **Amplify SSR is serverless** — a plain file store (`.data/state.json`) is not durable there; a hosted environment sets
   `DATA_BACKEND=amplify`, and `/api/health` performs a real Data API SELECT via SigV4 so it keeps the Basic backend awake.
-- **The "0.8 s" figure is a local E2E UI round-trip**, not an AI/LLM latency; all costs are public list-price **estimates**.
-- **Transcribe voice pipeline** (S3 upload → job → poll) is Week 3 scope; text input is always available.
+  The repository's `.github/workflows/keepalive.yml` calls that health endpoint twice a day during judging and fails on
+  an unhealthy or uninitialised response.
+- **Demo timer** — the live demo's "Wrong answer caught" timer measured **1.1 s** (submit → re-explanation) in the
+  recorded run; the local E2E timer is a local round-trip, not AI/LLM latency. All costs are public list-price **estimates** (not measured).
+- **Voice input (Amazon Transcribe) is not implemented** (roadmap) — the route answers 501 and the UI does not offer voice input; text input is always available.
 - **Deterministic translations** cover the demo vocabulary and common kitchen phrases; unknown words stay in
-  Korean (with the original clause shown) — the Bedrock adapter replaces this when configured.
+  the source language (with the original clause shown) — the Bedrock adapter replaces this when its quota allows it.
 - **Field testing** with real owners/workers (5–10 people) and SUS/understanding comparisons is planned in
   Week 3 of the roadmap; no real-user data is claimed here.
 - Possible extensions: more languages (Thai, Khmer, Uzbek), shift-handover summary export, franchise HQ

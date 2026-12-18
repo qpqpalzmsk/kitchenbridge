@@ -123,8 +123,10 @@ export default function DemoPage() {
     setSelections({});
     setDetectedMs(null);
     setElapsedMs(0);
+    // The public reset is always the English seed: the shared demo store never
+    // switches to Korean for other visitors (lang "ko" is operator-token only).
     const res = await apiSend<{ state: StateResponse["state"]; summary: StateResponse["summary"] }>("/api/demo/reset", "POST", {
-      lang: en ? "en" : "ko",
+      lang: "en",
     });
     setBusy(null);
     if (res.ok && res.state) {
@@ -298,7 +300,7 @@ export default function DemoPage() {
 
   async function resetAll() {
     setBusy("reset");
-    const res = await apiSend<{ state?: unknown }>("/api/demo/reset", "POST", { lang: en ? "en" : "ko" });
+    const res = await apiSend<{ state?: unknown }>("/api/demo/reset", "POST", { lang: "en" });
     setBusy(null);
     if (res.ok) {
       await load();

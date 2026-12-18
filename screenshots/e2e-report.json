@@ -1,5 +1,5 @@
 {
-  "base": "http://127.0.0.1:56589",
+  "base": "http://127.0.0.1:35393",
   "ui_lang": "en",
   "screenshots": [
     "en-01-home-desktop-1440.png",
@@ -75,6 +75,11 @@
       "detail": "http 400"
     },
     {
+      "name": "reset rejects a cross-origin (CSRF) request (403)",
+      "ok": true,
+      "detail": "http 403"
+    },
+    {
       "name": "EN seed: 4 tasks with English source_text",
       "ok": true,
       "detail": ""
@@ -125,6 +130,21 @@
       "detail": ""
     },
     {
+      "name": "home copy: 18.4% scope labelled (wholesale/retail, accommodation & food services)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "home copy: absolute claims softened (flags these gaps / guard blocks AI drafts)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "home copy: no unimplemented voice / Transcribe claim",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "EN Hangul scanner: 0 Hangul outside the toggle — home (EN)",
       "ok": true,
       "detail": "[]"
@@ -142,7 +162,7 @@
     {
       "name": "한국어 toggle switches the UI to Korean",
       "ok": true,
-      "detail": "http://127.0.0.1:56589/?ui=ko"
+      "detail": "http://127.0.0.1:35393/?ui=ko"
     },
     {
       "name": "home KO shows the Korean scenario source",
@@ -152,7 +172,7 @@
     {
       "name": "?ui=ko is reflected in the URL",
       "ok": true,
-      "detail": "http://127.0.0.1:56589/?ui=ko"
+      "detail": "http://127.0.0.1:35393/?ui=ko"
     },
     {
       "name": "UI language toggle does NOT reset the data (same task ids/status)",
@@ -162,7 +182,7 @@
     {
       "name": "EN toggle switches the UI back to English",
       "ok": true,
-      "detail": "http://127.0.0.1:56589/?ui=en"
+      "detail": "http://127.0.0.1:35393/?ui=en"
     },
     {
       "name": "S2 shows English unit ambiguity (box)",
@@ -527,7 +547,7 @@
     {
       "name": "per-worker row names the demo worker (no Hangul)",
       "ok": true,
-      "detail": "Sent at\n02:21:43\nChecklist progress\n0/2 items checked\nPer-worker understanding · completion\nNguyễn Văn A (demo)\nVI\nUnder"
+      "detail": "Sent at\n03:10:51\nChecklist progress\n0/2 items checked\nPer-worker understanding · completion\nNguyễn Văn A (demo)\nVI\nUnder"
     },
     {
       "name": "AWS trace card is English & honest (deterministic EN parse, deterministic translation)",
@@ -702,7 +722,7 @@
     {
       "name": "checks record who & when (worker_id + at)",
       "ok": true,
-      "detail": "{\"task-1\": {\"worker_id\": \"vi-5f53672a\", \"at\": \"2026-12-18T17:21:56.073Z\"}, \"task-2\": {\"worker_id\": \"vi-5f53672a\", \"at\": \"2026-12-18T17:21:56.355Z\"}, \"task-3\": {\"worker_id\": \"vi-5f53672a\", \"at\": \"2026-"
+      "detail": "{\"task-1\": {\"worker_id\": \"vi-ea1bb8a4\", \"at\": \"2026-12-18T18:11:04.986Z\"}, \"task-2\": {\"worker_id\": \"vi-ea1bb8a4\", \"at\": \"2026-12-18T18:11:05.268Z\"}, \"task-3\": {\"worker_id\": \"vi-ea1bb8a4\", \"at\": \"2026-"
     },
     {
       "name": "vi listen shows device-voice / honest fallback notice (EN)",
@@ -952,7 +972,7 @@
     {
       "name": "?ui=ko renders the Korean UI with Korean scenario source",
       "ok": true,
-      "detail": "http://127.0.0.1:56589/?ui=ko"
+      "detail": "http://127.0.0.1:35393/?ui=ko"
     },
     {
       "name": "KO mode manager shows Korean ambiguity questions + KO lines",
